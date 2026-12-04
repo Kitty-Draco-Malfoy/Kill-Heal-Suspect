@@ -1,0 +1,138 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+// Load the project's .env without adding a package such as dotenv.
+function loadEnvFile() {
+  const envPath = path.join(__dirname, "..", ".env");
+
+  if (!fs.existsSync(envPath)) return;
+
+  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+
+    const separator = line.indexOf("=");
+    if (separator === -1) continue;
+
+    const name = line.slice(0, separator).trim();
+    let value = line.slice(separator + 1).trim();
+    value = value.replace(/^(["'])(.*)\1$/, "$2");
+
+    if (name && process.env[name] === undefined) {
+      process.env[name] = value;
+    }
+  }
+}
+
+class KeygenError extends Error {
+  constructor(message, fix) {
+    super(message);
+    this.name = "KeygenError";
+    this.fix = fix;
+  }
+}
+
+let cachedApiKey = null;
+let cachedExpiresAt = 0;
+let requestInFlight = null;
+
+function clearCachedKey() {
+  cachedApiKey = null;
+  cachedExpiresAt = 0;
+}
+
+function makeKeygenError(message, fix) {
+  console.error(`[getKey] ${fix}`);
+  return new KeygenError(message, fix);
+}
+
+async function requestNewKey() {
+  const baseUrl = String(process.env.KEYGEN_URL || "").replace(/\/+$/, "");
+  const token = process.env.KEYGEN_TOKEN;
+
+  if (!baseUrl || baseUrl === "paste-here" || !token || token === "paste-here") {
+    throw makeKeygenError(
+      "The AI connection is not configured yet.",
+      "Fill in KEYGEN_URL and KEYGEN_TOKEN in .env."
+    );
+  }
+
+  let response;
+  let body;
+
+  try {
+    response = await fetch(`${baseUrl}/api/lookup-key`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    body = await response.json();
+  } catch (error) {
+    throw makeKeygenError(
+      "The AI connection could not be reached.",
+      error instanceof Error ? error.message : "Check the MindDo service and try again."
+    );
+  }
+
+  if (!response.ok || body?.error) {
+    throw makeKeygenError(
+      body?.error?.message || `MindDo returned HTTP ${response.status}.`,
+      body?.error?.fix || "Check the MindDo settings and try again."
+    );
+  }
+
+  const expiresAt = Date.parse(body?.expiresAt || "");
+
+  if (!body?.apiKey || !Number.isFinite(expiresAt)) {
+    throw makeKeygenError(
+      "MindDo returned an incomplete AI key response.",
+      "Make sure the response includes apiKey and expiresAt."
+    );
+  }
+
+  cachedApiKey = body.apiKey;
+  cachedExpiresAt = expiresAt;
+  return cachedApiKey;
+}
+
+async function requestWithOneRetry() {
+  let lastError;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await requestNewKey();
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError;
+}
+
+/**
+ * Get the server-side AI key. It is cached until expiresAt.
+ * Pass { forceRefresh: true } after OpenAI rejects the cached key.
+ * The thrown error's message is safe to show to the user; log its fix server-side.
+ */
+async function getKey({ forceRefresh = false } = {}) {
+  loadEnvFile();
+
+  if (!forceRefresh && cachedApiKey && cachedExpiresAt > Date.now()) {
+    return cachedApiKey;
+  }
+
+  if (!requestInFlight) {
+    if (forceRefresh) clearCachedKey();
+    requestInFlight = requestWithOneRetry().finally(() => {
+      requestInFlight = null;
+    });
+  }
+
+  return requestInFlight;
+}
+
+module.exports = { getKey, KeygenError, clearCachedKey };
