@@ -54,6 +54,11 @@ const server = http.createServer(async (request, response) => {
     if (request.method === "GET" && requestUrl.pathname === "/api/health") return sendJson(response, 200, { ok: true });
     if (request.method === "GET" && requestUrl.pathname === "/api/rules") return sendJson(response, 200, getRules());
     if (request.method === "GET" && requestUrl.pathname === "/api/game") return sendJson(response, 200, cloneState(gameState));
+    if (request.method === "POST" && requestUrl.pathname === "/api/game/reset") {
+      gameState = createInitialState();
+      nextBroadcastId = 2;
+      return sendJson(response, 200, { state: cloneState(gameState) });
+    }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/action") {
       const action = await readBody(request);
       const event = applyAction(gameState, action);
