@@ -38,6 +38,24 @@ let cachedApiKey = null;
 let cachedExpiresAt = 0;
 let requestInFlight = null;
 
+function loadKeygenConfig() {
+  loadEnvFile();
+  return {
+    baseUrl: String(process.env.KEYGEN_URL || "").replace(/\/+$/, ""),
+    token: process.env.KEYGEN_TOKEN,
+  };
+}
+
+function hasKeygenConfig() {
+  const { baseUrl, token } = loadKeygenConfig();
+  return Boolean(
+    baseUrl &&
+      baseUrl !== "paste-here" &&
+      token &&
+      token !== "paste-here"
+  );
+}
+
 function clearCachedKey() {
   cachedApiKey = null;
   cachedExpiresAt = 0;
@@ -49,8 +67,7 @@ function makeKeygenError(message, fix) {
 }
 
 async function requestNewKey() {
-  const baseUrl = String(process.env.KEYGEN_URL || "").replace(/\/+$/, "");
-  const token = process.env.KEYGEN_TOKEN;
+  const { baseUrl, token } = loadKeygenConfig();
 
   if (!baseUrl || baseUrl === "paste-here" || !token || token === "paste-here") {
     throw makeKeygenError(
@@ -135,4 +152,9 @@ async function getKey({ forceRefresh = false } = {}) {
   return requestInFlight;
 }
 
-module.exports = { getKey, KeygenError, clearCachedKey };
+module.exports = {
+  getKey,
+  KeygenError,
+  clearCachedKey,
+  hasKeygenConfig,
+};
