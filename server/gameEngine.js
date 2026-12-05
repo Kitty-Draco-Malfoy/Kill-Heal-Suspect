@@ -20,9 +20,9 @@ const ROLES = Object.freeze({
     rule: "Finish every task. All innocents completing tasks makes the crew win.",
   },
   killer: {
-    label: "Killer",
+    label: "Killer / Imposter",
     color: "#c084fc",
-    rule: "Eliminate players until killers match or outnumber everyone else.",
+    rule: "Eliminate players, use vents, and match or outnumber everyone else.",
   },
 });
 
@@ -32,15 +32,42 @@ const ROOMS = Object.freeze([
   "Cafeteria",
   "Reactor",
   "Engine Room",
+  "Corridors",
 ]);
 
 const PLAYER_BLUEPRINTS = [
-  { id: "riley", name: "Riley", role: "police", room: "Bridge", tasks: ["Check the cameras", "Log the ship report"] },
-  { id: "maya", name: "Maya", role: "healer", room: "Medbay", tasks: ["Sort the med kits", "Calibrate the scanner"] },
-  { id: "quinn", name: "Quinn", role: "engineer", room: "Engine Room", tasks: ["Tune the engine", "Patch a power line"] },
-  { id: "nova", name: "Nova", role: "innocent", room: "Cafeteria", tasks: ["Restock the snacks", "Upload the star map"] },
-  { id: "jax", name: "Jax", role: "killer", room: "Reactor", tasks: ["Inspect the reactor", "Align the fuel cells"] },
+  ["riley", "Riley", "police", "Bridge", 17, 18, "Check the cameras", "Log the ship report", "#e53935"],
+  ["maya", "Maya", "healer", "Medbay", 82, 18, "Sort the med kits", "Calibrate the scanner", "#26c6da"],
+  ["quinn", "Quinn", "engineer", "Engine Room", 82, 82, "Tune the engine", "Patch a power line", "#42a5f5"],
+  ["jax", "Jax", "killer", "Reactor", 18, 82, "Inspect the reactor", "Align the fuel cells", "#8e24aa"],
+  ["skye", "Skye", "killer", "Corridors", 50, 27, "Check the wires", "Align the fuel cells", "#212121"],
+  ["nova", "Nova", "innocent", "Cafeteria", 46, 47, "Restock the snacks", "Upload the star map", "#7cb342"],
+  ["ash", "Ash", "innocent", "Bridge", 25, 24, "Polish the badge", "Read the radar", "#43a047"],
+  ["blair", "Blair", "innocent", "Bridge", 28, 15, "Tune the antenna", "Stamp the logs", "#fdd835"],
+  ["casey", "Casey", "innocent", "Medbay", 74, 23, "Sort the bandages", "Scan the samples", "#fb8c00"],
+  ["drew", "Drew", "innocent", "Medbay", 86, 28, "Refill the oxygen", "Check the lights", "#f4511e"],
+  ["eli", "Eli", "innocent", "Cafeteria", 56, 43, "Clean the tables", "Count the snacks", "#8d6e63"],
+  ["fin", "Fin", "innocent", "Cafeteria", 43, 55, "Upload the map", "Organize the chairs", "#00acc1"],
+  ["gray", "Gray", "innocent", "Cafeteria", 56, 54, "Fix the music", "Check the doors", "#90a4ae"],
+  ["harper", "Harper", "innocent", "Reactor", 25, 74, "Start the coolant", "Match the gauges", "#3949ab"],
+  ["ivy", "Ivy", "innocent", "Reactor", 14, 88, "Test the alarm", "Sweep the floor", "#d81b60"],
+  ["jordan", "Jordan", "innocent", "Engine Room", 74, 75, "Patch the pipes", "Charge the battery", "#6d4c41"],
+  ["kai", "Kai", "innocent", "Engine Room", 87, 88, "Count the bolts", "Cool the engine", "#00bfa5"],
+  ["lennon", "Lennon", "innocent", "Corridors", 38, 30, "Carry the samples", "Check the hallway", "#7e57c2"],
+  ["morgan", "Morgan", "innocent", "Corridors", 63, 70, "Route the cables", "Mark the exits", "#c0ca33"],
+  ["parker", "Parker", "innocent", "Corridors", 67, 36, "Deliver the package", "Read the mission", "#1e88e5"],
 ];
+
+const PLAYER_BLUEPRINT_OBJECTS = PLAYER_BLUEPRINTS.map(([id, name, role, room, x, y, taskA, taskB, color]) => ({
+  id,
+  name,
+  role,
+  room,
+  x,
+  y,
+  color,
+  tasks: [taskA, taskB],
+}));
 
 let nextEventId = 1;
 
@@ -50,9 +77,8 @@ function makeEvent(text, type, actorId = null, targetId = null) {
 
 function createInitialState() {
   nextEventId = 1;
-  const players = PLAYER_BLUEPRINTS.map((blueprint) => ({
+  const players = PLAYER_BLUEPRINT_OBJECTS.map((blueprint) => ({
     ...blueprint,
-    color: ROLES[blueprint.role].color,
     alive: true,
     ghost: false,
     completedTaskIds: [],
@@ -197,22 +223,54 @@ function revive(state, actorId, targetId) {
   return addEvent(state, `${actor.name} brought ${target.name} back from the dead.`, "revive", actor.id, target.id);
 }
 
+function clamp(value, minimum, maximum) {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+function roomForPosition(x, y) {
+  if (x < 34 && y < 34) return "Bridge";
+  if (x > 66 && y < 34) return "Medbay";
+  if (x > 34 && x < 66 && y > 34 && y < 66) return "Cafeteria";
+  if (x < 34 && y > 66) return "Reactor";
+  if (x > 66 && y > 66) return "Engine Room";
+  return "Corridors";
+}
+
 function vent(state, actorId) {
   assertPlaying(state);
   const actor = findPlayer(state, actorId);
   assertLiving(actor);
-  if (actor.role !== "engineer") throw new Error("Only the engineer can vent.");
+  if (actor.role !== "engineer" && actor.role !== "killer") throw new Error("Only the engineer or a killer can vent.");
+  actor.x = 82;
+  actor.y = 82;
   actor.room = "Engine Room";
   return addEvent(state, `${actor.name} used the vent and popped out in the Engine Room.`, "vent", actor.id);
 }
 
-function move(state, actorId, room) {
+function move(state, actorId, action) {
   assertPlaying(state);
   const actor = findPlayer(state, actorId);
   assertLiving(actor);
-  if (!ROOMS.includes(room)) throw new Error("That room is not on the ship.");
-  actor.room = room;
-  return addEvent(state, `${actor.name} moved to ${room}.`, "move", actor.id);
+  const hasDelta = Number.isFinite(Number(action.dx)) || Number.isFinite(Number(action.dy));
+  if (hasDelta) {
+    actor.x = clamp(actor.x + Number(action.dx || 0), 6, 94);
+    actor.y = clamp(actor.y + Number(action.dy || 0), 8, 92);
+    actor.room = roomForPosition(actor.x, actor.y);
+  } else if (ROOMS.includes(action.room)) {
+    const roomCenters = {
+      Bridge: [20, 20],
+      Medbay: [80, 20],
+      Cafeteria: [50, 50],
+      Reactor: [20, 80],
+      "Engine Room": [80, 80],
+      Corridors: [50, 28],
+    };
+    [actor.x, actor.y] = roomCenters[action.room];
+    actor.room = action.room;
+  } else {
+    throw new Error("Choose a room or use the movement controls.");
+  }
+  return addEvent(state, `${actor.name} moved through the ${actor.room}.`, "move", actor.id);
 }
 
 function ghostPing(state, actorId) {
@@ -228,7 +286,7 @@ function applyAction(state, action) {
     case "eject": return eject(state, action.actorId, action.targetId);
     case "revive": return revive(state, action.actorId, action.targetId);
     case "vent": return vent(state, action.actorId);
-    case "move": return move(state, action.actorId, action.room);
+    case "move": return move(state, action.actorId, action);
     case "ghost": return ghostPing(state, action.actorId);
     default: throw new Error("That ship action is not available.");
   }
@@ -237,6 +295,7 @@ function applyAction(state, action) {
 function getRules() {
   return {
     goal: "Learn to play nice, notice what others do, and stay a little tricky.",
+    playerCount: 20,
     win: [
       "Innocents win when every innocent finishes every task.",
       "Killers win when living killers match or outnumber living non-killers.",

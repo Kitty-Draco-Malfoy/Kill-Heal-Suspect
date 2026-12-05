@@ -3,8 +3,10 @@ const assert = require("node:assert/strict");
 const { applyAction, createInitialState, ROLES, taskIsComplete } = require("../server/gameEngine");
 
 function finishInnocentTasks(state) {
-  applyAction(state, { type: "task", actorId: "nova" });
-  applyAction(state, { type: "task", actorId: "nova" });
+  state.players.filter((player) => player.role === "innocent").forEach((player) => {
+    applyAction(state, { type: "task", actorId: player.id });
+    applyAction(state, { type: "task", actorId: player.id });
+  });
 }
 
 test("every role has a different color", () => {
@@ -38,6 +40,8 @@ test("police safely ejects a killer", () => {
   applyAction(state, { type: "eject", actorId: "riley", targetId: "jax" });
   assert.equal(state.players.find((player) => player.id === "jax").ghost, true);
   assert.equal(state.players.find((player) => player.id === "riley").alive, true);
+  assert.equal(state.winner, null);
+  applyAction(state, { type: "eject", actorId: "riley", targetId: "skye" });
   assert.equal(state.winner, "innocents");
 });
 
@@ -50,8 +54,16 @@ test("police is ejected with an innocent suspect", () => {
 
 test("killers win when they match the living non-killers", () => {
   const state = createInitialState();
-  applyAction(state, { type: "eliminate", actorId: "jax", targetId: "riley" });
-  applyAction(state, { type: "eliminate", actorId: "jax", targetId: "maya" });
-  applyAction(state, { type: "eliminate", actorId: "jax", targetId: "quinn" });
+  const targets = state.players.filter((player) => player.role !== "killer").slice(0, 16);
+  targets.forEach((target) => applyAction(state, { type: "eliminate", actorId: "jax", targetId: target.id }));
   assert.equal(state.winner, "killers");
+});
+
+test("players can move and killers can vent", () => {
+  const state = createInitialState();
+  const beforeX = state.players.find((player) => player.id === "nova").x;
+  applyAction(state, { type: "move", actorId: "nova", dx: 5, dy: 0 });
+  assert.equal(state.players.find((player) => player.id === "nova").x, beforeX + 5);
+  applyAction(state, { type: "vent", actorId: "jax" });
+  assert.equal(state.players.find((player) => player.id === "jax").room, "Engine Room");
 });

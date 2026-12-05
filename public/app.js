@@ -1,12 +1,5 @@
 const state = { game: null, rules: null, selectedPlayerId: "nova" };
-
-const roomPositions = {
-  Bridge: { left: 20, top: 20 },
-  Medbay: { left: 80, top: 20 },
-  Cafeteria: { left: 50, top: 49 },
-  Reactor: { left: 20, top: 80 },
-  "Engine Room": { left: 80, top: 80 },
-};
+let busy = false;
 
 const elements = {
   playerTokens: document.querySelector("#playerTokens"),
@@ -39,7 +32,7 @@ function setSelectedPlayer(playerId) {
 }
 
 function roomOffset(player, indexInRoom) {
-  const base = roomPositions[player.room] || roomPositions.Cafeteria;
+  const base = { left: Number(player.x) || 50, top: Number(player.y) || 50 };
   const offsets = [{ x: 0, y: 0 }, { x: -5, y: 6 }, { x: 5, y: 6 }, { x: 0, y: -7 }, { x: 0, y: 8 }];
   const offset = offsets[indexInRoom % offsets.length];
   return { left: base.left + offset.x, top: base.top + offset.y };
@@ -58,7 +51,7 @@ function renderMap() {
     token.style.setProperty("--player-color", player.color);
     token.style.left = `${position.left}%`;
     token.style.top = `${position.top}%`;
-    token.textContent = player.name[0];
+    token.innerHTML = `<span class="crewmate" aria-hidden="true"><span class="crewmate-backpack"></span><span class="crewmate-body"><span class="crewmate-visor"></span><span class="crewmate-leg leg-left"></span><span class="crewmate-leg leg-right"></span></span></span><span class="token-name">${player.name}</span>`;
     token.setAttribute("aria-label", `${player.name}, ${player.role}, ${player.ghost ? "ghost" : "alive"}`);
     token.addEventListener("click", () => setSelectedPlayer(player.id));
     elements.playerTokens.append(token);
@@ -117,7 +110,7 @@ function renderActionControls(player) {
   taskButton.disabled = player.completedTaskIds.length >= player.tasks.length;
   elements.actionControls.append(taskButton);
 
-  if (player.role === "engineer") elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button" data-action="vent" type="button">Use vent</button>`);
+  if (player.role === "engineer" || player.role === "killer") elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button" data-action="vent" type="button">Use vent</button>`);
   if (player.role === "killer") elements.actionControls.append(targetControl("Choose someone to eliminate", livingTargets(player), "eliminate"));
   if (player.role === "police") elements.actionControls.append(targetControl("Choose a suspect to eject", livingTargets(player), "eject"));
   if (player.role === "healer") {
@@ -127,9 +120,14 @@ function renderActionControls(player) {
     elements.actionControls.append(control);
   }
 
+  const movement = document.createElement("div");
+  movement.className = "movement-panel";
+  movement.innerHTML = `<div class="movement-label">Move with arrow keys or these buttons</div><div class="direction-pad"><span></span><button class="button direction-button" data-move-dx="0" data-move-dy="-5" type="button" aria-label="Move up">▲</button><span></span><button class="button direction-button" data-move-dx="-5" data-move-dy="0" type="button" aria-label="Move left">◀</button><button class="button direction-button" data-move-dx="0" data-move-dy="5" type="button" aria-label="Move down">▼</button><button class="button direction-button" data-move-dx="5" data-move-dy="0" type="button" aria-label="Move right">▶</button></div>`;
+  elements.actionControls.append(movement);
+
   const moveRow = document.createElement("div");
   moveRow.className = "action-row";
-  moveRow.innerHTML = `<label class="control-label">Move to<select class="select-input" data-room-select>${state.rules.rooms.map((room) => `<option>${room}</option>`).join("")}</select></label><button class="button" data-action="move" type="button">Move</button>`;
+  moveRow.innerHTML = `<label class="control-label">Jump to room<select class="select-input" data-room-select>${state.rules.rooms.map((room) => `<option>${room}</option>`).join("")}</select></label><button class="button" data-action="move" type="button">Go</button>`;
   moveRow.querySelector("select").value = player.room;
   elements.actionControls.append(moveRow);
   bindActionButtons();
@@ -142,9 +140,13 @@ function bindActionButtons() {
       sendAction({ type: button.dataset.action, actorId: selectedPlayer().id, targetId: row?.querySelector("[data-target-select]")?.value, room: row?.querySelector("[data-room-select]")?.value });
     });
   });
+  elements.actionControls.querySelectorAll("[data-move-dx]").forEach((button) => {
+    button.addEventListener("click", () => sendAction({ type: "move", actorId: selectedPlayer().id, dx: Number(button.dataset.moveDx), dy: Number(button.dataset.moveDy) }));
+  });
 }
 
 async function sendAction(action) {
+  if (busy) return;
   setBusy(true);
   try {
     const body = await requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) });
@@ -158,6 +160,7 @@ async function sendAction(action) {
 }
 
 async function runCommand(command) {
+  if (busy) return;
   setBusy(true);
   try {
     const body = await requestJson("/api/ai/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command }) });
@@ -171,6 +174,7 @@ async function runCommand(command) {
 }
 
 async function resetGame() {
+  if (busy) return;
   setBusy(true);
   try {
     const body = await requestJson("/api/game/reset", { method: "POST" });
@@ -214,9 +218,10 @@ function render() {
   renderLegend();
 }
 
-function setBusy(busy) {
-  document.querySelectorAll("button").forEach((button) => { if (busy) button.disabled = true; });
-  if (!busy && state.game) render();
+function setBusy(value) {
+  busy = value;
+  document.querySelectorAll("button").forEach((button) => { if (value) button.disabled = true; });
+  if (!value && state.game) render();
 }
 
 function showError(message) {
@@ -238,6 +243,24 @@ document.querySelector("#commandForm").addEventListener("submit", (event) => {
   const input = document.querySelector("#commandInput");
   runCommand(input.value);
   input.value = "";
+});
+
+window.addEventListener("keydown", (event) => {
+  if (busy || !state.game || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+  const moves = {
+    ArrowUp: [0, -5],
+    w: [0, -5],
+    ArrowDown: [0, 5],
+    s: [0, 5],
+    ArrowLeft: [-5, 0],
+    a: [-5, 0],
+    ArrowRight: [5, 0],
+    d: [5, 0],
+  };
+  const move = moves[event.key];
+  if (!move) return;
+  event.preventDefault();
+  sendAction({ type: "move", actorId: selectedPlayer().id, dx: move[0], dy: move[1] });
 });
 
 (async function start() {
