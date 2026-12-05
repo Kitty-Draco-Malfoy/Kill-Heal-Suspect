@@ -5,9 +5,10 @@ const path = require("node:path");
 function loadEnvFile() {
   const envPath = path.join(__dirname, "..", ".env");
 
-  if (!fs.existsSync(envPath)) return;
+  if (!fs.existsSync(envPath)) return {};
 
   const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+  const fileValues = {};
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -20,10 +21,13 @@ function loadEnvFile() {
     let value = line.slice(separator + 1).trim();
     value = value.replace(/^(["'])(.*)\1$/, "$2");
 
+    if (name) fileValues[name] = value;
     if (name && process.env[name] === undefined) {
       process.env[name] = value;
     }
   }
+
+  return fileValues;
 }
 
 class KeygenError extends Error {
@@ -39,10 +43,10 @@ let cachedExpiresAt = 0;
 let requestInFlight = null;
 
 function loadKeygenConfig() {
-  loadEnvFile();
+  const fileValues = loadEnvFile();
   return {
-    baseUrl: String(process.env.KEYGEN_URL || "").replace(/\/+$/, ""),
-    token: process.env.KEYGEN_TOKEN,
+    baseUrl: String(fileValues.KEYGEN_URL || process.env.KEYGEN_URL || "").replace(/\/+$/, ""),
+    token: fileValues.KEYGEN_TOKEN || process.env.KEYGEN_TOKEN,
   };
 }
 

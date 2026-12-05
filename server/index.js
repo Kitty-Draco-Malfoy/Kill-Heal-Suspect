@@ -2,7 +2,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { URL } = require("node:url");
-const { applyAction, cloneState, createInitialState, getRules } = require("./gameEngine");
+const { applyAction, cloneStateForViewer, createInitialState, getRules } = require("./gameEngine");
 const { makeBroadcast } = require("./broadcaster");
 
 const publicDir = path.resolve(__dirname, "..", "public");
@@ -53,24 +53,26 @@ const server = http.createServer(async (request, response) => {
   try {
     if (request.method === "GET" && requestUrl.pathname === "/api/health") return sendJson(response, 200, { ok: true });
     if (request.method === "GET" && requestUrl.pathname === "/api/rules") return sendJson(response, 200, getRules());
-    if (request.method === "GET" && requestUrl.pathname === "/api/game") return sendJson(response, 200, cloneState(gameState));
+    if (request.method === "GET" && requestUrl.pathname === "/api/game") {
+      return sendJson(response, 200, cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")));
+    }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/reset") {
       gameState = createInitialState();
       nextBroadcastId = 2;
-      return sendJson(response, 200, { state: cloneState(gameState) });
+      return sendJson(response, 200, { state: cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")) });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/action") {
       const action = await readBody(request);
       const event = applyAction(gameState, action);
       const broadcast = await makeBroadcast({ event, state: gameState });
       addBroadcast(broadcast);
-      return sendJson(response, 200, { state: cloneState(gameState), broadcast });
+      return sendJson(response, 200, { state: cloneStateForViewer(gameState, action.viewerId || action.actorId), broadcast });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/ai/command") {
       const body = await readBody(request);
       const broadcast = await makeBroadcast({ command: body.command, state: gameState });
       addBroadcast(broadcast);
-      return sendJson(response, 200, { state: cloneState(gameState), broadcast });
+      return sendJson(response, 200, { state: cloneStateForViewer(gameState, body.viewerId), broadcast });
     }
     if (request.method === "GET") return serveFile(response, requestUrl.pathname);
     return sendJson(response, 405, { error: "Method not allowed." });

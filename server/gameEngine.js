@@ -35,6 +35,14 @@ const ROOMS = Object.freeze([
   "Corridors",
 ]);
 
+const VENTS = Object.freeze([
+  { id: "bridge", label: "Bridge Vent", room: "Bridge", x: 20, y: 20 },
+  { id: "medbay", label: "Medbay Vent", room: "Medbay", x: 80, y: 20 },
+  { id: "reactor", label: "Reactor Vent", room: "Reactor", x: 20, y: 80 },
+  { id: "engine", label: "Engine Vent", room: "Engine Room", x: 80, y: 80 },
+  { id: "cafeteria", label: "Cafeteria Vent", room: "Cafeteria", x: 50, y: 50 },
+]);
+
 const PLAYER_BLUEPRINTS = [
   ["riley", "Riley", "police", "Bridge", 17, 18, "Check the cameras", "Log the ship report", "#e53935"],
   ["maya", "Maya", "healer", "Medbay", 82, 18, "Sort the med kits", "Calibrate the scanner", "#26c6da"],
@@ -81,6 +89,8 @@ function createInitialState() {
     ...blueprint,
     alive: true,
     ghost: false,
+    inVent: false,
+    ventId: null,
     completedTaskIds: [],
   }));
 
@@ -89,6 +99,9 @@ function createInitialState() {
     status: "playing",
     winner: null,
     healerUsed: false,
+    meeting: null,
+    lastMeeting: null,
+    reportedBodyIds: [],
     players,
     events: [makeEvent("The ship is ready. Watch the tasks, trust your friends, and stay curious.", "start")],
     broadcasts: [{
@@ -104,6 +117,14 @@ function cloneState(state) {
   return JSON.parse(JSON.stringify(state));
 }
 
+function cloneStateForViewer(state, viewerId) {
+  const visibleState = cloneState(state);
+  visibleState.players = visibleState.players.map((player) => (
+    player.id === viewerId ? player : { ...player, role: null }
+  ));
+  return visibleState;
+}
+
 function findPlayer(state, playerId) {
   const player = state.players.find((candidate) => candidate.id === playerId);
   if (!player) throw new Error("That player is not on the ship.");
@@ -112,6 +133,11 @@ function findPlayer(state, playerId) {
 
 function assertPlaying(state) {
   if (state.status !== "playing") throw new Error("The round is over. Reset the ship to play again.");
+}
+
+function assertFree(state) {
+  assertPlaying(state);
+  if (state.meeting) throw new Error("A meeting is active. Cast a vote before doing another action.");
 }
 
 function assertLiving(player) {
@@ -156,7 +182,7 @@ function evaluateWinner(state) {
 }
 
 function completeTask(state, actorId) {
-  assertPlaying(state);
+  assertFree(state);
   const actor = findPlayer(state, actorId);
   assertLiving(actor);
   const nextTask = actor.tasks[actor.completedTaskIds.length];
@@ -169,7 +195,7 @@ function completeTask(state, actorId) {
 }
 
 function eliminate(state, actorId, targetId) {
-  assertPlaying(state);
+  assertFree(state);
   const actor = findPlayer(state, actorId);
   const target = findPlayer(state, targetId);
   assertLiving(actor);
@@ -185,7 +211,7 @@ function eliminate(state, actorId, targetId) {
 }
 
 function eject(state, actorId, targetId) {
-  assertPlaying(state);
+  assertFree(state);
   const actor = findPlayer(state, actorId);
   const target = findPlayer(state, targetId);
   assertLiving(actor);
@@ -209,7 +235,7 @@ function eject(state, actorId, targetId) {
 }
 
 function revive(state, actorId, targetId) {
-  assertPlaying(state);
+  assertFree(state);
   const actor = findPlayer(state, actorId);
   const target = findPlayer(state, targetId);
   assertLiving(actor);
@@ -236,21 +262,64 @@ function roomForPosition(x, y) {
   return "Corridors";
 }
 
-function vent(state, actorId) {
-  assertPlaying(state);
+function findVent(ventId) {
+  const vent = VENTS.find((candidate) => candidate.id === ventId);
+  if (!vent) throw new Error("That vent is not on the ship.");
+  return vent;
+}
+
+function closestVent(actor) {
+  return VENTS.reduce((closest, vent) => {
+    const distance = Math.hypot(actor.x - vent.x, actor.y - vent.y);
+    return distance < closest.distance ? { vent, distance } : closest;
+  }, { vent: VENTS[0], distance: Number.POSITIVE_INFINITY }).vent;
+}
+
+function enterVent(state, actorId) {
+  assertFree(state);
   const actor = findPlayer(state, actorId);
   assertLiving(actor);
   if (actor.role !== "engineer" && actor.role !== "killer") throw new Error("Only the engineer or a killer can vent.");
-  actor.x = 82;
-  actor.y = 82;
-  actor.room = "Engine Room";
-  return addEvent(state, `${actor.name} used the vent and popped out in the Engine Room.`, "vent", actor.id);
+  if (actor.inVent) throw new Error("You are already inside the vent network.");
+  const vent = closestVent(actor);
+  actor.inVent = true;
+  actor.ventId = vent.id;
+  actor.room = "Vent Network";
+  return addEvent(state, `${actor.name} slipped into the ${vent.label}.`, "vent-enter", actor.id);
+}
+
+function travelVent(state, actorId, ventId) {
+  assertFree(state);
+  const actor = findPlayer(state, actorId);
+  assertLiving(actor);
+  if (!actor.inVent) throw new Error("Enter a vent before traveling through the network.");
+  const vent = findVent(ventId);
+  actor.ventId = vent.id;
+  actor.x = vent.x;
+  actor.y = vent.y;
+  actor.room = "Vent Network";
+  return addEvent(state, `${actor.name} moved from vent to vent.`, "vent-travel", actor.id);
+}
+
+function exitVent(state, actorId) {
+  assertFree(state);
+  const actor = findPlayer(state, actorId);
+  assertLiving(actor);
+  if (!actor.inVent) throw new Error("You are not inside the vent network.");
+  const vent = findVent(actor.ventId);
+  actor.inVent = false;
+  actor.ventId = null;
+  actor.x = clamp(vent.x + 4, 6, 94);
+  actor.y = clamp(vent.y + 3, 8, 92);
+  actor.room = vent.room;
+  return addEvent(state, `${actor.name} came out of the ${vent.label}.`, "vent-exit", actor.id);
 }
 
 function move(state, actorId, action) {
-  assertPlaying(state);
+  assertFree(state);
   const actor = findPlayer(state, actorId);
   assertLiving(actor);
+  if (actor.inVent) throw new Error("Choose a vent or come out before walking around the ship.");
   const hasDelta = Number.isFinite(Number(action.dx)) || Number.isFinite(Number(action.dy));
   if (hasDelta) {
     actor.x = clamp(actor.x + Number(action.dx || 0), 6, 94);
@@ -279,15 +348,104 @@ function ghostPing(state, actorId) {
   return addEvent(state, `${actor.name} sent a spectral ping from beyond the airlock.`, "ghost", actor.id);
 }
 
+function callMeeting(state, actorId, reason, bodyId = null) {
+  assertPlaying(state);
+  if (state.meeting) throw new Error("A meeting is already happening.");
+  const actor = findPlayer(state, actorId);
+  assertLiving(actor);
+  if (actor.inVent) throw new Error("Come out of the vent before calling a meeting.");
+
+  let body = null;
+  if (reason === "report") {
+    body = findPlayer(state, bodyId);
+    if (!body.ghost) throw new Error("You can only report a ghost as a dead body.");
+    if (state.reportedBodyIds.includes(body.id)) throw new Error("That body has already been reported.");
+    state.reportedBodyIds.push(body.id);
+  }
+
+  state.meeting = {
+    reason,
+    bodyId: body?.id || null,
+    calledBy: actor.id,
+    votes: {},
+    eligiblePlayerIds: livingPlayers(state).map((player) => player.id),
+  };
+  return addEvent(
+    state,
+    reason === "report"
+      ? `${actor.name} reported a body. Meeting called.`
+      : `${actor.name} pressed the emergency button. Meeting called.`,
+    "meeting",
+    actor.id,
+    body?.id || null
+  );
+}
+
+function resolveMeeting(state) {
+  if (!state.meeting) throw new Error("There is no meeting to resolve.");
+  const meeting = state.meeting;
+  const counts = {};
+  Object.values(meeting.votes).forEach((choice) => { counts[choice] = (counts[choice] || 0) + 1; });
+  const maxVotes = Math.max(0, ...Object.values(counts));
+  const winners = Object.entries(counts).filter(([, count]) => count === maxVotes).map(([choice]) => choice);
+  let ejectedId = null;
+
+  if (winners.length === 1 && winners[0] !== "skip") {
+    const target = findPlayer(state, winners[0]);
+    target.alive = false;
+    target.ghost = true;
+    target.inVent = false;
+    target.ventId = null;
+    ejectedId = target.id;
+    addEvent(state, `${target.name} was voted out of the ship.`, "vote-result", null, target.id);
+  } else {
+    addEvent(state, winners.length > 1 ? "The vote tied, so nobody was ejected." : "The crew skipped the vote.", "vote-result");
+  }
+
+  state.lastMeeting = {
+    reason: meeting.reason,
+    votes: counts,
+    ejectedId,
+  };
+  state.meeting = null;
+  evaluateWinner(state);
+  return state.events[0];
+}
+
+function castVote(state, actorId, choice) {
+  assertPlaying(state);
+  if (!state.meeting) throw new Error("Call a meeting before voting.");
+  const actor = findPlayer(state, actorId);
+  assertLiving(actor);
+  if (!state.meeting.eligiblePlayerIds.includes(actor.id)) throw new Error("You cannot vote in this meeting.");
+  if (choice !== "skip") {
+    const target = findPlayer(state, choice);
+    if (!target.alive || target.ghost) throw new Error("You can only vote for a living player.");
+  }
+
+  state.meeting.votes[actor.id] = choice;
+  addEvent(state, `${actor.name} cast a vote.`, "vote", actor.id, choice === "skip" ? null : choice);
+  const everyoneVoted = state.meeting.eligiblePlayerIds.every((id) => state.meeting.votes[id]);
+  if (everyoneVoted) return resolveMeeting(state);
+  return state.events[0];
+}
+
 function applyAction(state, action) {
   switch (action.type) {
     case "task": return completeTask(state, action.actorId);
     case "eliminate": return eliminate(state, action.actorId, action.targetId);
     case "eject": return eject(state, action.actorId, action.targetId);
     case "revive": return revive(state, action.actorId, action.targetId);
-    case "vent": return vent(state, action.actorId);
+    case "vent":
+    case "vent-enter": return enterVent(state, action.actorId);
+    case "vent-travel": return travelVent(state, action.actorId, action.ventId);
+    case "vent-exit": return exitVent(state, action.actorId);
     case "move": return move(state, action.actorId, action);
     case "ghost": return ghostPing(state, action.actorId);
+    case "report": return callMeeting(state, action.actorId, "report", action.bodyId);
+    case "emergency": return callMeeting(state, action.actorId, "emergency");
+    case "vote": return castVote(state, action.actorId, action.choice);
+    case "resolve-meeting": return resolveMeeting(state);
     default: throw new Error("That ship action is not available.");
   }
 }
@@ -302,6 +460,7 @@ function getRules() {
     ],
     roles: Object.entries(ROLES).map(([id, role]) => ({ id, ...role })),
     rooms: ROOMS,
+    vents: VENTS,
   };
 }
 
@@ -314,4 +473,4 @@ function getTaskSummary(state) {
   }));
 }
 
-module.exports = { ROLES, ROOMS, createInitialState, cloneState, applyAction, evaluateWinner, getRules, getTaskSummary, taskIsComplete };
+module.exports = { ROLES, ROOMS, VENTS, createInitialState, cloneState, cloneStateForViewer, applyAction, evaluateWinner, getRules, getTaskSummary, taskIsComplete };

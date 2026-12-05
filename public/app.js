@@ -10,6 +10,11 @@ const elements = {
   broadcastMessage: document.querySelector("#broadcastMessage"),
   broadcastSource: document.querySelector("#broadcastSource"),
   broadcastError: document.querySelector("#broadcastError"),
+  meetingPanel: document.querySelector("#meetingPanel"),
+  meetingCount: document.querySelector("#meetingCount"),
+  meetingReason: document.querySelector("#meetingReason"),
+  meetingControls: document.querySelector("#meetingControls"),
+  meetingTally: document.querySelector("#meetingTally"),
   winnerBanner: document.querySelector("#winnerBanner"),
   roundStatus: document.querySelector("#roundStatus"),
   roleLegend: document.querySelector("#roleLegend"),
@@ -26,9 +31,14 @@ function selectedPlayer() {
   return state.game.players.find((player) => player.id === state.selectedPlayerId) || state.game.players[0];
 }
 
-function setSelectedPlayer(playerId) {
+async function setSelectedPlayer(playerId) {
   state.selectedPlayerId = playerId;
-  render();
+  try {
+    state.game = await requestJson(`/api/game?viewerId=${encodeURIComponent(playerId)}`);
+    render();
+  } catch (error) {
+    showError(error.message);
+  }
 }
 
 function roomOffset(player, indexInRoom) {
@@ -47,12 +57,12 @@ function renderMap() {
     const position = roomOffset(player, indexInRoom);
     const token = document.createElement("button");
     token.type = "button";
-    token.className = `player-token${player.ghost ? " ghost" : ""}${player.id === state.selectedPlayerId ? " selected" : ""}`;
+    token.className = `player-token${player.ghost ? " ghost" : ""}${player.inVent ? " in-vent" : ""}${player.id === state.selectedPlayerId ? " selected" : ""}`;
     token.style.setProperty("--player-color", player.color);
     token.style.left = `${position.left}%`;
     token.style.top = `${position.top}%`;
     token.innerHTML = `<span class="crewmate" aria-hidden="true"><span class="crewmate-backpack"></span><span class="crewmate-body"><span class="crewmate-visor"></span><span class="crewmate-leg leg-left"></span><span class="crewmate-leg leg-right"></span></span></span><span class="token-name">${player.name}</span>`;
-    token.setAttribute("aria-label", `${player.name}, ${player.role}, ${player.ghost ? "ghost" : "alive"}`);
+    token.setAttribute("aria-label", `${player.name}, ${player.inVent ? "inside the vent network" : player.ghost ? "ghost" : "alive"}`);
     token.addEventListener("click", () => setSelectedPlayer(player.id));
     elements.playerTokens.append(token);
   });
@@ -65,7 +75,7 @@ function renderRoster() {
     card.type = "button";
     card.className = `roster-card${player.id === state.selectedPlayerId ? " selected" : ""}`;
     card.style.setProperty("--player-color", player.color);
-    card.innerHTML = `<span class="roster-top"><span class="color-dot"></span><span class="roster-name">${player.name}</span></span><span class="roster-role">${capitalize(player.role)}</span><span class="roster-status">${player.ghost ? "Ghost" : player.room}</span>`;
+    card.innerHTML = `<span class="roster-top"><span class="color-dot"></span><span class="roster-name">${player.name}</span></span><span class="roster-role">Crewmate</span><span class="roster-status">${player.inVent ? "In vent network" : player.ghost ? "Ghost" : player.room}</span>`;
     card.addEventListener("click", () => setSelectedPlayer(player.id));
     elements.roster.append(card);
   });
@@ -73,8 +83,9 @@ function renderRoster() {
 
 function renderSelectedPlayer() {
   const player = selectedPlayer();
+  const roleInfo = state.rules.roles.find((role) => role.id === player.role);
   const taskList = player.tasks.map((task, index) => `<span class="task-item${player.completedTaskIds.includes(index) ? " done" : ""}">${player.completedTaskIds.includes(index) ? "✓" : "○"} ${task}</span>`).join("");
-  elements.selectedPlayer.innerHTML = `<div class="selected-head"><div class="selected-avatar" style="--player-color:${player.color}">${player.name[0]}</div><div><div class="selected-name">${player.name}</div><div class="selected-meta">${player.ghost ? "Ghost" : `${player.room} • ${player.alive ? "Alive" : "Out"}`}</div></div></div><span class="role-chip" style="--player-color:${player.color}">${capitalize(player.role)}</span><p class="role-rule">${state.rules.roles.find((role) => role.id === player.role).rule}</p><div class="task-progress"><strong>${player.completedTaskIds.length}/${player.tasks.length} tasks</strong><div class="task-list">${taskList}</div></div>`;
+  elements.selectedPlayer.innerHTML = `<div class="selected-head"><div class="selected-avatar" style="--player-color:${player.color}">${player.name[0]}</div><div><div class="selected-name">${player.name}</div><div class="selected-meta">${player.inVent ? "Inside vent network" : player.ghost ? "Ghost" : `${player.room} • ${player.alive ? "Alive" : "Out"}`}</div></div></div><span class="role-chip" style="--player-color:${player.color}">${roleInfo?.label || "Private role"}</span><p class="role-rule">${roleInfo?.rule || "Only the player controlling this view can see this role."}</p><div class="task-progress"><strong>${player.completedTaskIds.length}/${player.tasks.length} tasks</strong><div class="task-list">${taskList}</div></div>`;
   renderActionControls(player);
 }
 
@@ -85,7 +96,7 @@ function livingTargets(actor) {
 function targetControl(label, targets, action) {
   const wrapper = document.createElement("div");
   wrapper.className = "action-row";
-  const options = targets.length ? targets.map((target) => `<option value="${target.id}">${target.name} • ${capitalize(target.role)}</option>`).join("") : `<option value="">No available target</option>`;
+  const options = targets.length ? targets.map((target) => `<option value="${target.id}">${target.name}</option>`).join("") : `<option value="">No available target</option>`;
   wrapper.innerHTML = `<label class="control-label">${label}<select class="select-input" data-target-select ${targets.length ? "" : "disabled"}>${options}</select></label><button class="button" data-action="${action}" type="button" ${targets.length ? "" : "disabled"}>${capitalize(action)}</button>`;
   return wrapper;
 }
@@ -96,8 +107,19 @@ function renderActionControls(player) {
     elements.actionControls.innerHTML = `<p class="role-rule">The round is over. Reset the ship to try another story.</p>`;
     return;
   }
+  if (state.game.meeting) {
+    elements.actionControls.innerHTML = `<p class="role-rule">A meeting is active. Cast your vote in the meeting panel above.</p>`;
+    return;
+  }
   if (player.ghost) {
     elements.actionControls.innerHTML = `<button class="button button-primary" data-action="ghost" type="button">Send spectral ping</button>`;
+    bindActionButtons();
+    return;
+  }
+
+  if (player.inVent) {
+    const ventChoices = state.rules.vents.filter((vent) => vent.id !== player.ventId).map((vent) => `<option value="${vent.id}">${vent.label}</option>`).join("");
+    elements.actionControls.innerHTML = `<div class="vent-status">You are hidden in the vent network.</div><div class="action-row"><label class="control-label">Travel to<select class="select-input" data-vent-select>${ventChoices}</select></label><button class="button" data-action="vent-travel" type="button">Travel</button></div><button class="button button-primary" data-action="vent-exit" type="button">Come out here</button>`;
     bindActionButtons();
     return;
   }
@@ -110,7 +132,7 @@ function renderActionControls(player) {
   taskButton.disabled = player.completedTaskIds.length >= player.tasks.length;
   elements.actionControls.append(taskButton);
 
-  if (player.role === "engineer" || player.role === "killer") elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button" data-action="vent" type="button">Use vent</button>`);
+  if (player.role === "engineer" || player.role === "killer") elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button" data-action="vent-enter" type="button">Enter vent network</button>`);
   if (player.role === "killer") elements.actionControls.append(targetControl("Choose someone to eliminate", livingTargets(player), "eliminate"));
   if (player.role === "police") elements.actionControls.append(targetControl("Choose a suspect to eject", livingTargets(player), "eject"));
   if (player.role === "healer") {
@@ -119,6 +141,10 @@ function renderActionControls(player) {
     if (state.game.healerUsed) control.querySelector("button").disabled = true;
     elements.actionControls.append(control);
   }
+
+  const bodies = state.game.players.filter((candidate) => candidate.ghost && !state.game.reportedBodyIds.includes(candidate.id));
+  if (bodies.length) elements.actionControls.append(targetControl("Report a dead body", bodies, "report"));
+  elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button emergency-button" data-action="emergency" type="button">Press emergency button</button>`);
 
   const movement = document.createElement("div");
   movement.className = "movement-panel";
@@ -137,7 +163,7 @@ function bindActionButtons() {
   elements.actionControls.querySelectorAll("[data-action]").forEach((button) => {
     button.addEventListener("click", () => {
       const row = button.closest(".action-row");
-      sendAction({ type: button.dataset.action, actorId: selectedPlayer().id, targetId: row?.querySelector("[data-target-select]")?.value, room: row?.querySelector("[data-room-select]")?.value });
+      sendAction({ type: button.dataset.action, actorId: selectedPlayer().id, targetId: row?.querySelector("[data-target-select]")?.value, bodyId: row?.querySelector("[data-target-select]")?.value, room: row?.querySelector("[data-room-select]")?.value, ventId: row?.querySelector("[data-vent-select]")?.value, viewerId: selectedPlayer().id });
     });
   });
   elements.actionControls.querySelectorAll("[data-move-dx]").forEach((button) => {
@@ -149,7 +175,7 @@ async function sendAction(action) {
   if (busy) return;
   setBusy(true);
   try {
-    const body = await requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) });
+    const body = await requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...action, viewerId: action.viewerId || state.selectedPlayerId }) });
     state.game = body.state;
     render();
   } catch (error) {
@@ -163,7 +189,7 @@ async function runCommand(command) {
   if (busy) return;
   setBusy(true);
   try {
-    const body = await requestJson("/api/ai/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command }) });
+    const body = await requestJson("/api/ai/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command, viewerId: state.selectedPlayerId }) });
     state.game = body.state;
     render();
   } catch (error) {
@@ -177,7 +203,7 @@ async function resetGame() {
   if (busy) return;
   setBusy(true);
   try {
-    const body = await requestJson("/api/game/reset", { method: "POST" });
+    const body = await requestJson(`/api/game/reset?viewerId=${encodeURIComponent(state.selectedPlayerId)}`, { method: "POST" });
     state.game = body.state;
     state.selectedPlayerId = "nova";
     render();
@@ -199,6 +225,36 @@ function renderBroadcast() {
   elements.broadcastError.textContent = latest?.errorMessage ? `AI note: ${latest.errorMessage}` : "";
 }
 
+function renderMeeting() {
+  const meeting = state.game.meeting;
+  if (!meeting) {
+    elements.meetingPanel.hidden = true;
+    return;
+  }
+
+  elements.meetingPanel.hidden = false;
+  const voteCount = Object.keys(meeting.votes).length;
+  const eligibleCount = meeting.eligiblePlayerIds.length;
+  const player = selectedPlayer();
+  const living = state.game.players.filter((candidate) => candidate.alive && !candidate.ghost);
+  const existingVote = meeting.votes[player.id];
+  elements.meetingCount.textContent = `${voteCount}/${eligibleCount} votes`;
+  elements.meetingReason.textContent = meeting.reason === "report" ? "A body was reported. Choose skip or vote to eject someone." : "The emergency button was pressed. Choose skip or vote to eject someone.";
+
+  if (!player.alive || player.ghost || !meeting.eligiblePlayerIds.includes(player.id)) {
+    elements.meetingControls.innerHTML = `<p class="role-rule">${player.name} cannot vote in this meeting.</p>`;
+  } else {
+    const targetButtons = living.map((target) => `<button class="button vote-button${existingVote === target.id ? " selected-vote" : ""}" data-vote="${target.id}" type="button">Eject ${target.name}</button>`).join("");
+    elements.meetingControls.innerHTML = `<p class="role-rule">Voting as <strong>${player.name}</strong>. Other players cannot see your role.</p><div class="vote-buttons"><button class="button vote-button${existingVote === "skip" ? " selected-vote" : ""}" data-vote="skip" type="button">Skip vote</button>${targetButtons}</div><button class="button button-primary resolve-button" data-resolve-meeting type="button">Resolve current votes</button>`;
+    elements.meetingControls.querySelectorAll("[data-vote]").forEach((button) => button.addEventListener("click", () => sendAction({ type: "vote", actorId: player.id, choice: button.dataset.vote })));
+    elements.meetingControls.querySelector("[data-resolve-meeting]").addEventListener("click", () => sendAction({ type: "resolve-meeting", actorId: player.id }));
+  }
+
+  const tally = {};
+  Object.values(meeting.votes).forEach((choice) => { tally[choice] = (tally[choice] || 0) + 1; });
+  elements.meetingTally.innerHTML = Object.entries(tally).length ? Object.entries(tally).map(([choice, count]) => `<span class="vote-tally"><strong>${choice === "skip" ? "Skip" : state.game.players.find((candidate) => candidate.id === choice)?.name || "Unknown"}</strong><span>${count}</span></span>`).join("") : "No votes yet.";
+}
+
 function renderHeader() {
   elements.roundStatus.textContent = state.game.winner ? `${capitalize(state.game.winner)} win` : "Round in progress";
   elements.winnerBanner.textContent = state.game.winner ? `${capitalize(state.game.winner)} win this round!` : "";
@@ -214,6 +270,7 @@ function render() {
   renderSelectedPlayer();
   renderEvents();
   renderBroadcast();
+  renderMeeting();
   renderHeader();
   renderLegend();
 }
@@ -265,7 +322,7 @@ window.addEventListener("keydown", (event) => {
 
 (async function start() {
   try {
-    const [game, rules] = await Promise.all([requestJson("/api/game"), requestJson("/api/rules")]);
+    const [game, rules] = await Promise.all([requestJson(`/api/game?viewerId=${encodeURIComponent(state.selectedPlayerId)}`), requestJson("/api/rules")]);
     state.game = game;
     state.rules = rules;
     render();

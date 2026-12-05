@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { applyAction, createInitialState, ROLES, taskIsComplete } = require("../server/gameEngine");
+const { applyAction, cloneStateForViewer, createInitialState, ROLES, taskIsComplete } = require("../server/gameEngine");
 
 function finishInnocentTasks(state) {
   state.players.filter((player) => player.role === "innocent").forEach((player) => {
@@ -32,7 +32,8 @@ test("the healer can revive exactly one ghost", () => {
 test("the engineer vents to the engine room", () => {
   const state = createInitialState();
   applyAction(state, { type: "vent", actorId: "quinn" });
-  assert.equal(state.players.find((player) => player.id === "quinn").room, "Engine Room");
+  assert.equal(state.players.find((player) => player.id === "quinn").room, "Vent Network");
+  assert.equal(state.players.find((player) => player.id === "quinn").inVent, true);
 });
 
 test("police safely ejects a killer", () => {
@@ -65,5 +66,28 @@ test("players can move and killers can vent", () => {
   applyAction(state, { type: "move", actorId: "nova", dx: 5, dy: 0 });
   assert.equal(state.players.find((player) => player.id === "nova").x, beforeX + 5);
   applyAction(state, { type: "vent", actorId: "jax" });
-  assert.equal(state.players.find((player) => player.id === "jax").room, "Engine Room");
+  applyAction(state, { type: "vent-travel", actorId: "jax", ventId: "medbay" });
+  applyAction(state, { type: "vent-exit", actorId: "jax" });
+  assert.equal(state.players.find((player) => player.id === "jax").room, "Medbay");
+  assert.equal(state.players.find((player) => player.id === "jax").inVent, false);
+});
+
+test("meetings accept reports and the most votes eject one player", () => {
+  const state = createInitialState();
+  applyAction(state, { type: "eliminate", actorId: "jax", targetId: "nova" });
+  applyAction(state, { type: "report", actorId: "riley", bodyId: "nova" });
+  applyAction(state, { type: "vote", actorId: "riley", choice: "jax" });
+  applyAction(state, { type: "vote", actorId: "maya", choice: "jax" });
+  applyAction(state, { type: "vote", actorId: "quinn", choice: "skip" });
+  applyAction(state, { type: "resolve-meeting", actorId: "riley" });
+  assert.equal(state.meeting, null);
+  assert.equal(state.players.find((player) => player.id === "jax").ghost, true);
+  assert.equal(state.lastMeeting.votes.jax, 2);
+});
+
+test("roles are private to the viewer", () => {
+  const state = createInitialState();
+  const viewerState = cloneStateForViewer(state, "nova");
+  assert.equal(viewerState.players.find((player) => player.id === "nova").role, "innocent");
+  assert.equal(viewerState.players.find((player) => player.id === "jax").role, null);
 });
