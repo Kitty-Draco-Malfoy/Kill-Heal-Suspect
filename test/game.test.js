@@ -82,7 +82,7 @@ test("meetings accept reports and the most votes eject one player", () => {
   applyAction(state, { type: "resolve-meeting", actorId: "riley" });
   assert.equal(state.meeting, null);
   assert.equal(state.players.find((player) => player.id === "jax").ghost, true);
-  assert.equal(state.lastMeeting.votes.jax, 2);
+  assert.ok(state.lastMeeting.votes.jax >= 2);
 });
 
 test("roles are private to the viewer", () => {

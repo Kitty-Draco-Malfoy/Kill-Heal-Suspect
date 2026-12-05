@@ -3,6 +3,7 @@ let busy = false;
 
 const elements = {
   shipBoard: document.querySelector("#shipBoard"),
+  activePlayerSelect: document.querySelector("#activePlayerSelect"),
   playerTokens: document.querySelector("#playerTokens"),
   roster: document.querySelector("#roster"),
   selectedPlayer: document.querySelector("#selectedPlayer"),
@@ -80,6 +81,11 @@ function renderRoster() {
     card.addEventListener("click", () => setSelectedPlayer(player.id));
     elements.roster.append(card);
   });
+}
+
+function renderActivePlayerSelect() {
+  elements.activePlayerSelect.innerHTML = state.game.players.map((player) => `<option value="${player.id}">${player.name}</option>`).join("");
+  elements.activePlayerSelect.value = state.selectedPlayerId;
 }
 
 function renderSelectedPlayer() {
@@ -266,6 +272,7 @@ function renderLegend() {
 }
 
 function render() {
+  renderActivePlayerSelect();
   renderMap();
   renderRoster();
   renderSelectedPlayer();
@@ -295,6 +302,7 @@ function formatTime(value) {
 }
 
 document.querySelector("#resetButton").addEventListener("click", resetGame);
+elements.activePlayerSelect.addEventListener("change", () => setSelectedPlayer(elements.activePlayerSelect.value));
 elements.shipBoard.addEventListener("click", (event) => {
   if (busy || !state.game || state.game.meeting || event.target.closest(".player-token")) return;
   const bounds = elements.shipBoard.getBoundingClientRect();

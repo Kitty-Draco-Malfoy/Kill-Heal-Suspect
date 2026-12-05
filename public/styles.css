@@ -25,6 +25,8 @@ h1 { font-size: clamp(2.1rem, 5vw, 4.2rem); letter-spacing: -0.06em; line-height
 h2 { font-size: 1.1rem; letter-spacing: -0.02em; }
 .subtitle { max-width: 580px; margin-top: 10px; color: var(--muted); line-height: 1.55; }
 .status-pill, .source-pill, .role-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
+.player-switch { display: grid; gap: 4px; color: var(--muted); font-size: 0.68rem; }
+.player-switch .select-input { min-width: 110px; padding: 7px 9px; border-radius: 999px; font-size: 0.76rem; }
 .status-pill { padding: 8px 12px; color: var(--mint); background: rgba(99, 230, 196, 0.08); font-size: 0.78rem; }
 .source-pill { padding: 5px 9px; color: #cfc9ff; background: rgba(155, 140, 255, 0.1); font-size: 0.7rem; }
 .layout { display: grid; grid-template-columns: minmax(0, 1.58fr) minmax(330px, 0.85fr); gap: 20px; align-items: start; }
