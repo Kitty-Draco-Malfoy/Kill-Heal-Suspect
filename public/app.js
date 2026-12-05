@@ -9,6 +9,7 @@ const elements = {
   mapTaskStatus: document.querySelector("#mapTaskStatus"),
   mapTaskFill: document.querySelector("#mapTaskFill"),
   mapTaskProgress: document.querySelector(".map-task-progress"),
+  sabotageAlert: document.querySelector("#sabotageAlert"),
   mapTaskButton: document.querySelector("#mapTaskButton"),
   mapEmergencyButton: document.querySelector("#mapEmergencyButton"),
   playerTokens: document.querySelector("#playerTokens"),
@@ -162,6 +163,14 @@ function renderActionControls(player) {
   elements.actionControls.append(taskButton);
 
   if (player.role === "engineer" || player.role === "killer") elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button" data-action="vent-enter" type="button">Enter vent network</button>`);
+  if (player.role === "killer") {
+    elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button sabotage-button" data-action="sabotage" type="button" ${state.game.sabotage ? "disabled" : ""}>${state.game.sabotage ? "Ship problem active" : "Trigger reactor sabotage"}</button>`);
+  } else if (state.game.sabotage) {
+    const canRepair = player.room === state.game.sabotage.room;
+    elements.actionControls.insertAdjacentHTML("beforeend", canRepair
+      ? `<button class="button repair-button" data-action="repair" type="button">Repair reactor power</button>`
+      : `<p class="sabotage-note">A ship problem is active. Go to ${state.game.sabotage.room} to repair it.</p>`);
+  }
   if (player.role === "killer") elements.actionControls.append(targetControl("Choose someone to eliminate", livingTargets(player), "eliminate"));
   if (player.role === "police") elements.actionControls.append(targetControl("Choose a suspect to eject", livingTargets(player), "eject"));
   if (player.role === "healer") {
@@ -291,6 +300,8 @@ function renderMapHud() {
   elements.mapTaskStatus.textContent = `Tasks ${player.completedTaskIds.length}/${player.tasks.length}`;
   elements.mapTaskFill.style.width = `${taskPercent}%`;
   elements.mapTaskProgress.setAttribute("aria-valuenow", String(taskPercent));
+  elements.sabotageAlert.hidden = !state.game.sabotage;
+  elements.sabotageAlert.textContent = state.game.sabotage ? `⚠ ${state.game.sabotage.label} • repair in ${state.game.sabotage.room}` : "";
   elements.mapTaskButton.disabled = !player.alive || player.ghost || Boolean(state.game.meeting) || player.completedTaskIds.length >= player.tasks.length;
   elements.mapEmergencyButton.disabled = !player.alive || player.ghost || player.inVent || Boolean(state.game.meeting);
 }

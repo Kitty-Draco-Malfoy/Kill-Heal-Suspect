@@ -104,3 +104,13 @@ test("the viewer only receives their location and nearby activity", () => {
   assert.equal(farPlayer.room, null);
   assert.equal(farPlayer.nearby, false);
 });
+
+test("killers can trigger sabotage and the crew can repair it", () => {
+  const state = createInitialState();
+  applyAction(state, { type: "sabotage", actorId: "jax" });
+  assert.equal(state.sabotage.room, "Reactor");
+  assert.throws(() => applyAction(state, { type: "repair", actorId: "nova" }), /Go to Reactor/);
+  applyAction(state, { type: "move", actorId: "nova", room: "Reactor" });
+  applyAction(state, { type: "repair", actorId: "nova" });
+  assert.equal(state.sabotage, null);
+});

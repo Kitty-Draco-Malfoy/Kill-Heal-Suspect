@@ -16,6 +16,8 @@ function localBroadcast(event, state) {
     case "vent-enter": return "Someone used the vent network. A vent can be a clue, but it does not prove a role by itself.";
     case "vent-travel": return "Someone traveled through the vent network. Watch for who appears nearby.";
     case "vent-exit": return "Someone came out of the vent network. Compare what you saw with the meeting clues.";
+    case "sabotage": return "A ship problem is active. Find the Reactor and repair it before trusting anyone's story.";
+    case "repair": return `${event.text} Working together keeps the ship safe.`;
     case "eliminate": return `${event.text} The crew should compare clues before trusting the next story.`;
     case "eject":
     case "eject-miss": return `${event.text} Police choices can change the whole round.`;
@@ -31,7 +33,7 @@ function commandBroadcast(command, state, viewerId) {
   const normalized = String(command || "").trim().toLowerCase();
   const rules = getRules();
   if (normalized === "rules") {
-    return `${rules.goal}\n\n${rules.roles.map((role) => `${role.label}: ${role.rule}`).join("\n")}\n\n${rules.win.join(" ")}`;
+    return `${rules.goal}\n\n${rules.roles.map((role) => `${role.label}: ${role.rule}`).join("\n")}\n\n${rules.win.join(" ")}\n\n${rules.sabotage}`;
   }
   if (normalized === "tasks") {
     const players = viewerId ? state.players.filter((player) => player.id === viewerId) : state.players;

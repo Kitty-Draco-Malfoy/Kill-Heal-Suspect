@@ -48,7 +48,7 @@ function createInitialState() {
     id, name, role, room, x, y, color, tasks: TASKS[index], completedTaskIds: [], alive: true, ghost: false, inVent: false, ventId: null,
   }));
   return {
-    round: 1, status: "playing", winner: null, healerUsed: false, meeting: null, lastMeeting: null, reportedBodyIds: [], players,
+    round: 1, status: "playing", winner: null, healerUsed: false, sabotage: null, meeting: null, lastMeeting: null, reportedBodyIds: [], players,
     events: [makeEvent("The ship is ready. Move around, finish tasks, and watch the live feed.", "start")],
     broadcasts: [{ id: 1, source: "Ship AI", message: "Welcome aboard! Ask for rules or tasks, then explore the ship.", at: new Date().toISOString() }],
   };
@@ -159,6 +159,23 @@ function exitVent(state, actorId) {
   return addEvent(state, `${actor.name} came out of a vent in ${vent.room}.`, "vent-exit", actor.id);
 }
 
+function startSabotage(state, actorId) {
+  assertFree(state); const actor = findPlayer(state, actorId); assertLiving(actor);
+  if (actor.role !== "killer") throw new Error("Only a killer can sabotage the ship.");
+  if (state.sabotage) throw new Error("A ship problem is already active.");
+  state.sabotage = { id: "reactor-power", label: "Reactor power failure", room: "Reactor", startedBy: actor.id, startedAt: new Date().toISOString() };
+  return addEvent(state, `${actor.name} triggered a ship problem. The crew should find and repair it.`, "sabotage", actor.id);
+}
+
+function repairSabotage(state, actorId) {
+  assertFree(state); const actor = findPlayer(state, actorId); assertLiving(actor);
+  if (!state.sabotage) throw new Error("There is no active ship problem.");
+  if (actor.room !== state.sabotage.room) throw new Error(`Go to ${state.sabotage.room} to repair the ship problem.`);
+  const repaired = state.sabotage;
+  state.sabotage = null;
+  return addEvent(state, `${actor.name} repaired the ${repaired.room} system.`, "repair", actor.id);
+}
+
 function eliminate(state, actorId, targetId) {
   assertFree(state); const actor = findPlayer(state, actorId); const target = findPlayer(state, targetId); assertLiving(actor); assertLiving(target);
   if (actor.role !== "killer") throw new Error("Only a killer can eliminate someone.");
@@ -230,6 +247,8 @@ function applyAction(state, action) {
     case "vent-enter": return enterVent(state, action.actorId);
     case "vent-travel": return travelVent(state, action.actorId, action.ventId);
     case "vent-exit": return exitVent(state, action.actorId);
+    case "sabotage": return startSabotage(state, action.actorId);
+    case "repair": return repairSabotage(state, action.actorId);
     case "report": return callMeeting(state, action.actorId, "report", action.bodyId);
     case "emergency": return callMeeting(state, action.actorId, "emergency");
     case "vote": return vote(state, action.actorId, action.choice);
@@ -245,6 +264,7 @@ function getRules() {
     rolePrivacy: "Each player sees only their own role.",
     localView: `The camera stays zoomed in on your area. You can only see your own location and nearby ship activity within ${LOCAL_VIEW_RADIUS} map units.`,
     win: ["Innocents win when every innocent finishes every task.", "Killers win when living killers match or outnumber living non-killers."],
+    sabotage: "Killers can trigger a reactor power failure. Any living player can repair it from the Reactor room.",
     roles: Object.entries(ROLES).map(([id, role]) => ({ id, ...role })), rooms: ROOMS, vents: VENTS,
     controls: "Click your nearby map area or use arrow keys/WASD to move. Report bodies or press emergency to meet.",
   };
