@@ -31,10 +31,14 @@
             <p id="winnerBanner" class="winner-banner" aria-live="polite"></p>
           </div>
           <div id="shipBoard" class="ship-board" aria-label="2D map of the Starling ship">
-            <img class="ship-map-image" src="/assets/ship-map.jpg" alt="Top-down ship map with rooms and corridors" draggable="false" />
+            <div id="mapWorld" class="map-world">
+              <img class="ship-map-image" src="/assets/ship-map.jpg" alt="Zoomed-in ship map around your player" draggable="false" />
+              <div id="playerTokens" class="player-tokens"></div>
+            </div>
             <div class="map-hud" aria-live="polite">
               <span id="mapPlayerStatus">Nova • Crewmate</span>
               <span id="mapTaskStatus">Tasks 0/2</span>
+              <span class="map-privacy">Local view • nearby only</span>
             </div>
             <div class="map-action-bar">
               <button id="mapTaskButton" class="map-action-button" type="button">Do next task</button>
@@ -44,9 +48,8 @@
               <span></span><button class="dpad-button" data-map-dx="0" data-map-dy="-5" type="button" aria-label="Move up">▲</button><span></span>
               <button class="dpad-button" data-map-dx="-5" data-map-dy="0" type="button" aria-label="Move left">◀</button><button class="dpad-button" data-map-dx="0" data-map-dy="5" type="button" aria-label="Move down">▼</button><button class="dpad-button" data-map-dx="5" data-map-dy="0" type="button" aria-label="Move right">▶</button>
             </div>
-            <div id="playerTokens" class="player-tokens"></div>
           </div>
-          <div class="board-hint"><span class="pulse-dot"></span> Click the map, use arrow keys/WASD, or use the movement controls to explore.</div>
+          <div class="board-hint"><span class="pulse-dot"></span> Your camera follows you. Click nearby space, use arrow keys/WASD, or use the movement controls to explore.</div>
           <details class="map-guide">
             <summary>Open map guide</summary>
             <img src="/assets/ship-guide.jpg" alt="Ship room map guide" />

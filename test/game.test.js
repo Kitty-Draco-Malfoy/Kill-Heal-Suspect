@@ -91,3 +91,16 @@ test("roles are private to the viewer", () => {
   assert.equal(viewerState.players.find((player) => player.id === "nova").role, "innocent");
   assert.equal(viewerState.players.find((player) => player.id === "jax").role, null);
 });
+
+test("the viewer only receives their location and nearby activity", () => {
+  const state = createInitialState();
+  const viewerState = cloneStateForViewer(state, "nova");
+  const viewer = viewerState.players.find((player) => player.id === "nova");
+  const farPlayer = viewerState.players.find((player) => player.id === "riley");
+  assert.equal(Number.isFinite(viewer.x), true);
+  assert.equal(viewer.room, "Cafeteria");
+  assert.equal(farPlayer.x, null);
+  assert.equal(farPlayer.y, null);
+  assert.equal(farPlayer.room, null);
+  assert.equal(farPlayer.nearby, false);
+});

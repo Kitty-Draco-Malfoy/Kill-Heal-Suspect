@@ -7,6 +7,7 @@ const ROLES = Object.freeze({
 });
 
 const ROOMS = Object.freeze(["Bridge", "Medbay", "Cafeteria", "Reactor", "Engine Room", "Corridors"]);
+const LOCAL_VIEW_RADIUS = 24;
 const VENTS = Object.freeze([
   { id: "bridge", label: "Bridge Vent", room: "Bridge", x: 20, y: 20 },
   { id: "medbay", label: "Medbay Vent", room: "Medbay", x: 80, y: 20 },
@@ -56,7 +57,27 @@ function createInitialState() {
 function cloneState(state) { return JSON.parse(JSON.stringify(state)); }
 function cloneStateForViewer(state, viewerId) {
   const visible = cloneState(state);
-  visible.players = visible.players.map((player) => player.id === viewerId ? player : { ...player, role: null });
+  const viewer = state.players.find((player) => player.id === viewerId);
+  visible.players = visible.players.map((player) => {
+    if (player.id === viewerId) return player;
+    const distance = viewer && Number.isFinite(player.x) && Number.isFinite(player.y)
+      ? Math.hypot(player.x - viewer.x, player.y - viewer.y)
+      : Infinity;
+    const nearby = distance <= LOCAL_VIEW_RADIUS && !player.inVent;
+    return nearby
+      ? { ...player, role: null, nearby: true }
+      : { ...player, role: null, room: null, x: null, y: null, inVent: false, ventId: null, nearby: false };
+  });
+  visible.events = visible.events.map((event) => {
+    if (event.actorId === viewerId || !["move", "vent-enter", "vent-travel", "vent-exit"].includes(event.type)) return event;
+    const actor = state.players.find((player) => player.id === event.actorId);
+    const distance = viewer && actor && Number.isFinite(actor.x) && Number.isFinite(actor.y)
+      ? Math.hypot(actor.x - viewer.x, actor.y - viewer.y)
+      : Infinity;
+    return distance <= LOCAL_VIEW_RADIUS
+      ? event
+      : { ...event, text: `${actor?.name || "Someone"} moved somewhere out of sight.` };
+  });
   return visible;
 }
 function findPlayer(state, playerId) {
@@ -222,11 +243,12 @@ function getRules() {
   return {
     goal: "Learn to play nice, notice what others do, and stay a little tricky.", playerCount: 20,
     rolePrivacy: "Each player sees only their own role.",
+    localView: `The camera stays zoomed in on your area. You can only see your own location and nearby ship activity within ${LOCAL_VIEW_RADIUS} map units.`,
     win: ["Innocents win when every innocent finishes every task.", "Killers win when living killers match or outnumber living non-killers."],
     roles: Object.entries(ROLES).map(([id, role]) => ({ id, ...role })), rooms: ROOMS, vents: VENTS,
-    controls: "Click the map or use arrow keys/WASD to move. Report bodies or press emergency to meet.",
+    controls: "Click your nearby map area or use arrow keys/WASD to move. Report bodies or press emergency to meet.",
   };
 }
 function getTaskSummary(state) { return state.players.map((player) => ({ name: player.name, role: ROLES[player.role].label, room: player.room, alive: player.alive, ghost: player.ghost, tasks: player.tasks.map((task, index) => ({ name: task, done: player.completedTaskIds.includes(index) })) })); }
 
-module.exports = { ROLES, ROOMS, VENTS, createInitialState, cloneState, cloneStateForViewer, applyAction, evaluateWinner, getRules, getTaskSummary, taskIsComplete };
+module.exports = { ROLES, ROOMS, VENTS, LOCAL_VIEW_RADIUS, createInitialState, cloneState, cloneStateForViewer, applyAction, evaluateWinner, getRules, getTaskSummary, taskIsComplete };

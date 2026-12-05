@@ -1,8 +1,9 @@
-const state = { game: null, rules: null, selectedPlayerId: "nova" };
+const state = { game: null, rules: null, selectedPlayerId: "nova", mapView: { zoom: 2.25, panX: 0, panY: 0 } };
 let busy = false;
 
 const elements = {
   shipBoard: document.querySelector("#shipBoard"),
+  mapWorld: document.querySelector("#mapWorld"),
   activePlayerSelect: document.querySelector("#activePlayerSelect"),
   mapPlayerStatus: document.querySelector("#mapPlayerStatus"),
   mapTaskStatus: document.querySelector("#mapTaskStatus"),
@@ -55,23 +56,37 @@ function roomOffset(player, indexInRoom) {
 }
 
 function renderMap() {
-  const counts = {};
   elements.playerTokens.innerHTML = "";
-  state.game.players.forEach((player) => {
-    const indexInRoom = counts[player.room] || 0;
-    counts[player.room] = indexInRoom + 1;
-    const position = roomOffset(player, indexInRoom);
+  const player = selectedPlayer();
+  const visiblePlayers = state.game.players.filter((candidate) => candidate.id === player.id || (Number.isFinite(candidate.x) && Number.isFinite(candidate.y) && candidate.nearby));
+  const counts = {};
+  visiblePlayers.forEach((candidate) => {
+    const indexInRoom = counts[candidate.room] || 0;
+    counts[candidate.room] = indexInRoom + 1;
+    const position = roomOffset(candidate, indexInRoom);
     const token = document.createElement("button");
     token.type = "button";
-    token.className = `player-token${player.ghost ? " ghost" : ""}${player.inVent ? " in-vent" : ""}${player.id === state.selectedPlayerId ? " selected" : ""}`;
-    token.style.setProperty("--player-color", player.color);
+    token.className = `player-token${candidate.ghost ? " ghost" : ""}${candidate.inVent ? " in-vent" : ""}${candidate.id === state.selectedPlayerId ? " selected" : ""}`;
+    token.style.setProperty("--player-color", candidate.color);
     token.style.left = `${position.left}%`;
     token.style.top = `${position.top}%`;
-    token.innerHTML = `<span class="crewmate" aria-hidden="true"><span class="crewmate-backpack"></span><span class="crewmate-body"><span class="crewmate-visor"></span><span class="crewmate-leg leg-left"></span><span class="crewmate-leg leg-right"></span></span></span><span class="token-name">${player.name}</span>`;
-    token.setAttribute("aria-label", `${player.name}, ${player.inVent ? "inside the vent network" : player.ghost ? "ghost" : "alive"}`);
-    token.addEventListener("click", () => setSelectedPlayer(player.id));
+    token.innerHTML = `<span class="crewmate" aria-hidden="true"><span class="crewmate-backpack"></span><span class="crewmate-body"><span class="crewmate-visor"></span><span class="crewmate-leg leg-left"></span><span class="crewmate-leg leg-right"></span></span></span><span class="token-name">${candidate.id === state.selectedPlayerId ? candidate.name : "Nearby"}</span>`;
+    token.setAttribute("aria-label", `${candidate.id === state.selectedPlayerId ? candidate.name : "Nearby crewmate"}, ${candidate.ghost ? "ghost" : "alive"}`);
+    token.addEventListener("click", () => setSelectedPlayer(candidate.id));
     elements.playerTokens.append(token);
   });
+
+  const board = elements.shipBoard.getBoundingClientRect();
+  const zoom = state.mapView.zoom;
+  const focusX = (Number(player.x) || 50) / 100 * board.width * zoom;
+  const focusY = (Number(player.y) || 50) / 100 * board.height * zoom;
+  const maxPanX = board.width - board.width * zoom;
+  const maxPanY = board.height - board.height * zoom;
+  const panX = Math.min(0, Math.max(maxPanX, board.width / 2 - focusX));
+  const panY = Math.min(0, Math.max(maxPanY, board.height / 2 - focusY));
+  state.mapView.panX = panX;
+  state.mapView.panY = panY;
+  elements.mapWorld.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
 }
 
 function renderRoster() {
@@ -81,7 +96,8 @@ function renderRoster() {
     card.type = "button";
     card.className = `roster-card${player.id === state.selectedPlayerId ? " selected" : ""}`;
     card.style.setProperty("--player-color", player.color);
-    card.innerHTML = `<span class="roster-top"><span class="color-dot"></span><span class="roster-name">${player.name}</span></span><span class="roster-role">Crewmate</span><span class="roster-status">${player.inVent ? "In vent network" : player.ghost ? "Ghost" : player.room}</span>`;
+    const status = player.id === state.selectedPlayerId ? (player.inVent ? "In vent network" : player.ghost ? "Ghost" : player.room) : player.ghost ? "Ghost" : player.nearby ? "Nearby" : "Location hidden";
+    card.innerHTML = `<span class="roster-top"><span class="color-dot"></span><span class="roster-name">${player.name}</span></span><span class="roster-role">Crewmate</span><span class="roster-status">${status}</span>`;
     card.addEventListener("click", () => setSelectedPlayer(player.id));
     elements.roster.append(card);
   });
@@ -162,11 +178,6 @@ function renderActionControls(player) {
   movement.innerHTML = `<div class="movement-label">Move with arrow keys or these buttons</div><div class="direction-pad"><span></span><button class="button direction-button" data-move-dx="0" data-move-dy="-5" type="button" aria-label="Move up">▲</button><span></span><button class="button direction-button" data-move-dx="-5" data-move-dy="0" type="button" aria-label="Move left">◀</button><button class="button direction-button" data-move-dx="0" data-move-dy="5" type="button" aria-label="Move down">▼</button><button class="button direction-button" data-move-dx="5" data-move-dy="0" type="button" aria-label="Move right">▶</button></div>`;
   elements.actionControls.append(movement);
 
-  const moveRow = document.createElement("div");
-  moveRow.className = "action-row";
-  moveRow.innerHTML = `<label class="control-label">Jump to room<select class="select-input" data-room-select>${state.rules.rooms.map((room) => `<option>${room}</option>`).join("")}</select></label><button class="button" data-action="move" type="button">Go</button>`;
-  moveRow.querySelector("select").value = player.room;
-  elements.actionControls.append(moveRow);
   bindActionButtons();
 }
 
@@ -216,7 +227,6 @@ async function resetGame() {
   try {
     const body = await requestJson(`/api/game/reset?viewerId=${encodeURIComponent(state.selectedPlayerId)}`, { method: "POST" });
     state.game = body.state;
-    state.selectedPlayerId = "nova";
     render();
   } catch (error) {
     showError(error.message);
@@ -321,10 +331,10 @@ elements.mapTaskButton.addEventListener("click", () => sendAction({ type: "task"
 elements.mapEmergencyButton.addEventListener("click", () => sendAction({ type: "emergency", actorId: selectedPlayer().id }));
 document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => sendAction({ type: "move", actorId: selectedPlayer().id, dx: Number(button.dataset.mapDx), dy: Number(button.dataset.mapDy) })));
 elements.shipBoard.addEventListener("click", (event) => {
-  if (busy || !state.game || state.game.meeting || event.target.closest(".player-token")) return;
+  if (busy || !state.game || state.game.meeting || event.target.closest("button, .map-hud, .map-action-bar, .map-dpad")) return;
   const bounds = elements.shipBoard.getBoundingClientRect();
-  const x = ((event.clientX - bounds.left) / bounds.width) * 100;
-  const y = ((event.clientY - bounds.top) / bounds.height) * 100;
+  const x = ((event.clientX - bounds.left - state.mapView.panX) / (bounds.width * state.mapView.zoom)) * 100;
+  const y = ((event.clientY - bounds.top - state.mapView.panY) / (bounds.height * state.mapView.zoom)) * 100;
   sendAction({ type: "move", actorId: selectedPlayer().id, x, y });
 });
 document.querySelectorAll("[data-command]").forEach((button) => button.addEventListener("click", () => runCommand(button.dataset.command)));

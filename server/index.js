@@ -64,13 +64,13 @@ const server = http.createServer(async (request, response) => {
     if (request.method === "POST" && requestUrl.pathname === "/api/game/action") {
       const action = await readBody(request);
       const event = applyAction(gameState, action);
-      const broadcast = await makeBroadcast({ event, state: gameState });
+      const broadcast = await makeBroadcast({ event, state: gameState, viewerId: action.viewerId || action.actorId });
       addBroadcast(broadcast);
       return sendJson(response, 200, { state: cloneStateForViewer(gameState, action.viewerId || action.actorId), broadcast });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/ai/command") {
       const body = await readBody(request);
-      const broadcast = await makeBroadcast({ command: body.command, state: gameState });
+      const broadcast = await makeBroadcast({ command: body.command, state: gameState, viewerId: body.viewerId });
       addBroadcast(broadcast);
       return sendJson(response, 200, { state: cloneStateForViewer(gameState, body.viewerId), broadcast });
     }
