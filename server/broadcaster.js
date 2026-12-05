@@ -1,5 +1,6 @@
 const { clearCachedKey, getKey, hasKeygenConfig } = require("./getKey");
 const { getRules, getTaskSummary } = require("./gameEngine");
+const BROADCAST_TIMEOUT_MS = 1200;
 
 function localBroadcast(event, state) {
   if (!event) return "Ship AI online. Ask for rules or tasks whenever you need a reminder.";
@@ -82,7 +83,13 @@ async function makeBroadcast({ event = null, command = "", state }) {
   const fallback = command ? commandBroadcast(command, state) : localBroadcast(event, state);
   if (!hasKeygenConfig()) return { source: "Ship AI (local)", message: fallback };
   try {
-    const message = await askOpenAI(buildPrompt({ event, command, state }));
+    let timer;
+    const message = await Promise.race([
+      askOpenAI(buildPrompt({ event, command, state })),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("AI broadcaster timed out; using the local broadcaster.")), BROADCAST_TIMEOUT_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
     return { source: "MindDo AI", message };
   } catch (error) {
     console.error(`[broadcaster] ${error.message}`);

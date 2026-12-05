@@ -41,6 +41,7 @@ class KeygenError extends Error {
 let cachedApiKey = null;
 let cachedExpiresAt = 0;
 let requestInFlight = null;
+const KEYGEN_REQUEST_TIMEOUT_MS = 4000;
 
 function loadKeygenConfig() {
   const fileValues = loadEnvFile();
@@ -90,6 +91,7 @@ async function requestNewKey() {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
+      signal: AbortSignal.timeout(KEYGEN_REQUEST_TIMEOUT_MS),
     });
     body = await response.json();
   } catch (error) {

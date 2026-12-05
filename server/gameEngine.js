@@ -320,8 +320,13 @@ function move(state, actorId, action) {
   const actor = findPlayer(state, actorId);
   assertLiving(actor);
   if (actor.inVent) throw new Error("Choose a vent or come out before walking around the ship.");
+  const hasCoordinates = Number.isFinite(Number(action.x)) && Number.isFinite(Number(action.y));
   const hasDelta = Number.isFinite(Number(action.dx)) || Number.isFinite(Number(action.dy));
-  if (hasDelta) {
+  if (hasCoordinates) {
+    actor.x = clamp(Number(action.x), 6, 94);
+    actor.y = clamp(Number(action.y), 8, 92);
+    actor.room = roomForPosition(actor.x, actor.y);
+  } else if (hasDelta) {
     actor.x = clamp(actor.x + Number(action.dx || 0), 6, 94);
     actor.y = clamp(actor.y + Number(action.dy || 0), 8, 92);
     actor.room = roomForPosition(actor.x, actor.y);

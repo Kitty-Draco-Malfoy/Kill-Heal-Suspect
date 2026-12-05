@@ -2,6 +2,7 @@ const state = { game: null, rules: null, selectedPlayerId: "nova" };
 let busy = false;
 
 const elements = {
+  shipBoard: document.querySelector("#shipBoard"),
   playerTokens: document.querySelector("#playerTokens"),
   roster: document.querySelector("#roster"),
   selectedPlayer: document.querySelector("#selectedPlayer"),
@@ -294,6 +295,13 @@ function formatTime(value) {
 }
 
 document.querySelector("#resetButton").addEventListener("click", resetGame);
+elements.shipBoard.addEventListener("click", (event) => {
+  if (busy || !state.game || state.game.meeting || event.target.closest(".player-token")) return;
+  const bounds = elements.shipBoard.getBoundingClientRect();
+  const x = ((event.clientX - bounds.left) / bounds.width) * 100;
+  const y = ((event.clientY - bounds.top) / bounds.height) * 100;
+  sendAction({ type: "move", actorId: selectedPlayer().id, x, y });
+});
 document.querySelectorAll("[data-command]").forEach((button) => button.addEventListener("click", () => runCommand(button.dataset.command)));
 document.querySelector("#commandForm").addEventListener("submit", (event) => {
   event.preventDefault();
