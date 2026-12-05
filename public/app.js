@@ -4,6 +4,10 @@ let busy = false;
 const elements = {
   shipBoard: document.querySelector("#shipBoard"),
   activePlayerSelect: document.querySelector("#activePlayerSelect"),
+  mapPlayerStatus: document.querySelector("#mapPlayerStatus"),
+  mapTaskStatus: document.querySelector("#mapTaskStatus"),
+  mapTaskButton: document.querySelector("#mapTaskButton"),
+  mapEmergencyButton: document.querySelector("#mapEmergencyButton"),
   playerTokens: document.querySelector("#playerTokens"),
   roster: document.querySelector("#roster"),
   selectedPlayer: document.querySelector("#selectedPlayer"),
@@ -267,12 +271,22 @@ function renderHeader() {
   elements.winnerBanner.textContent = state.game.winner ? `${capitalize(state.game.winner)} win this round!` : "";
 }
 
+function renderMapHud() {
+  const player = selectedPlayer();
+  const roleInfo = state.rules.roles.find((role) => role.id === player.role);
+  elements.mapPlayerStatus.textContent = `${player.name} • ${roleInfo?.label || "Crewmate"}`;
+  elements.mapTaskStatus.textContent = `Tasks ${player.completedTaskIds.length}/${player.tasks.length}`;
+  elements.mapTaskButton.disabled = !player.alive || player.ghost || Boolean(state.game.meeting) || player.completedTaskIds.length >= player.tasks.length;
+  elements.mapEmergencyButton.disabled = !player.alive || player.ghost || player.inVent || Boolean(state.game.meeting);
+}
+
 function renderLegend() {
   elements.roleLegend.innerHTML = state.rules.roles.map((role) => `<div class="legend-item"><span class="legend-name" style="--role-color:${role.color}">${role.label}</span><span class="legend-rule">${role.rule}</span></div>`).join("");
 }
 
 function render() {
   renderActivePlayerSelect();
+  renderMapHud();
   renderMap();
   renderRoster();
   renderSelectedPlayer();
@@ -303,6 +317,9 @@ function formatTime(value) {
 
 document.querySelector("#resetButton").addEventListener("click", resetGame);
 elements.activePlayerSelect.addEventListener("change", () => setSelectedPlayer(elements.activePlayerSelect.value));
+elements.mapTaskButton.addEventListener("click", () => sendAction({ type: "task", actorId: selectedPlayer().id }));
+elements.mapEmergencyButton.addEventListener("click", () => sendAction({ type: "emergency", actorId: selectedPlayer().id }));
+document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => sendAction({ type: "move", actorId: selectedPlayer().id, dx: Number(button.dataset.mapDx), dy: Number(button.dataset.mapDy) })));
 elements.shipBoard.addEventListener("click", (event) => {
   if (busy || !state.game || state.game.meeting || event.target.closest(".player-token")) return;
   const bounds = elements.shipBoard.getBoundingClientRect();
