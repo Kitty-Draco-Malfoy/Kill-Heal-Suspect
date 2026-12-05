@@ -7,6 +7,8 @@ const elements = {
   activePlayerSelect: document.querySelector("#activePlayerSelect"),
   mapPlayerStatus: document.querySelector("#mapPlayerStatus"),
   mapTaskStatus: document.querySelector("#mapTaskStatus"),
+  mapTaskFill: document.querySelector("#mapTaskFill"),
+  mapTaskProgress: document.querySelector(".map-task-progress"),
   mapTaskButton: document.querySelector("#mapTaskButton"),
   mapEmergencyButton: document.querySelector("#mapEmergencyButton"),
   playerTokens: document.querySelector("#playerTokens"),
@@ -285,7 +287,10 @@ function renderMapHud() {
   const player = selectedPlayer();
   const roleInfo = state.rules.roles.find((role) => role.id === player.role);
   elements.mapPlayerStatus.textContent = `${player.name} • ${roleInfo?.label || "Crewmate"}`;
+  const taskPercent = player.tasks.length ? Math.round((player.completedTaskIds.length / player.tasks.length) * 100) : 0;
   elements.mapTaskStatus.textContent = `Tasks ${player.completedTaskIds.length}/${player.tasks.length}`;
+  elements.mapTaskFill.style.width = `${taskPercent}%`;
+  elements.mapTaskProgress.setAttribute("aria-valuenow", String(taskPercent));
   elements.mapTaskButton.disabled = !player.alive || player.ghost || Boolean(state.game.meeting) || player.completedTaskIds.length >= player.tasks.length;
   elements.mapEmergencyButton.disabled = !player.alive || player.ghost || player.inVent || Boolean(state.game.meeting);
 }
@@ -361,6 +366,10 @@ window.addEventListener("keydown", (event) => {
   if (!move) return;
   event.preventDefault();
   sendAction({ type: "move", actorId: selectedPlayer().id, dx: move[0], dy: move[1] });
+});
+
+window.addEventListener("resize", () => {
+  if (state.game) renderMap();
 });
 
 (async function start() {
