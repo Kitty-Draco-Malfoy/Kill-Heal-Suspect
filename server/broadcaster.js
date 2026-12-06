@@ -38,7 +38,7 @@ function commandBroadcast(command, state, viewerId) {
   if (normalized === "tasks") {
     const players = viewerId ? state.players.filter((player) => player.id === viewerId) : state.players;
     return players.map((player) => {
-      const tasks = player.tasks.map((task, index) => `${player.completedTaskIds.includes(index) ? "✓" : "○"} ${task}`).join(", ");
+      const tasks = player.tasks.map((task) => `${player.completedTaskIds.includes(task.id) ? "✓" : "○"} ${task.name} (${task.room})`).join(", ");
       return `${player.name}: ${tasks}`;
     }).join("\n");
   }

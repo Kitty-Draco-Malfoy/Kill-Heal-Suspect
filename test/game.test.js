@@ -4,7 +4,9 @@ const { applyAction, cloneStateForViewer, createInitialState, ROLES, taskIsCompl
 
 function finishInnocentTasks(state) {
   state.players.filter((player) => player.role === "innocent").forEach((player) => {
+    applyAction(state, { type: "move", actorId: player.id, room: player.tasks[0].room });
     applyAction(state, { type: "task", actorId: player.id });
+    applyAction(state, { type: "move", actorId: player.id, room: player.tasks[1].room });
     applyAction(state, { type: "task", actorId: player.id });
   });
 }
@@ -75,6 +77,7 @@ test("players can move and killers can vent", () => {
 test("meetings accept reports and the most votes eject one player", () => {
   const state = createInitialState();
   applyAction(state, { type: "eliminate", actorId: "jax", targetId: "nova" });
+  applyAction(state, { type: "move", actorId: "riley", room: "Cafeteria" });
   applyAction(state, { type: "report", actorId: "riley", bodyId: "nova" });
   applyAction(state, { type: "vote", actorId: "riley", choice: "jax" });
   applyAction(state, { type: "vote", actorId: "maya", choice: "jax" });

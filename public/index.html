@@ -3,129 +3,83 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Learn to Play — Ship Prototype</title>
+    <title>Learn to Play — Starling</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <div>
-          <p class="eyebrow">SOCIAL DEDUCTION • 2D PROTOTYPE</p>
+        <div class="brand-lockup">
+          <p class="eyebrow">ORIGINAL SOCIAL DEDUCTION GAME</p>
           <h1>Learn to Play</h1>
-          <p class="subtitle">Practice teamwork, kind choices, and clever clues aboard the Starling.</p>
+          <p class="subtitle">Move kindly, finish your work, and notice the clues aboard the Starling.</p>
         </div>
         <div class="top-actions">
           <label class="player-switch">Play as<select id="activePlayerSelect" class="select-input" aria-label="Choose the player viewpoint"></select></label>
           <span id="roundStatus" class="status-pill">Round in progress</span>
-          <button id="resetButton" class="button button-ghost" type="button">Reset ship</button>
+          <button id="resetButton" class="button button-quiet" type="button">New round</button>
         </div>
       </header>
 
       <main class="layout">
-        <section class="board-card" aria-labelledby="ship-title">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">SHIP VIEW</p>
-              <h2 id="ship-title">The Starling</h2>
-            </div>
+        <section class="game-card" aria-labelledby="ship-title">
+          <div class="card-heading">
+            <div><p class="eyebrow">LOCAL SHIP VIEW</p><h2 id="ship-title">The Starling</h2></div>
             <p id="winnerBanner" class="winner-banner" aria-live="polite"></p>
           </div>
-          <div id="shipBoard" class="ship-board" aria-label="2D map of the Starling ship">
+          <div id="shipBoard" class="ship-board" aria-label="Zoomed map area around the active player">
             <div id="mapWorld" class="map-world">
-              <img class="ship-map-image" src="/assets/ship-map.jpg" alt="Zoomed-in ship map around your player" draggable="false" />
+              <img class="ship-map-image" src="/assets/ship-map.jpg" alt="Top-down map of the Starling ship" draggable="false" />
+              <div id="taskMarkers" class="task-markers"></div>
               <div id="playerTokens" class="player-tokens"></div>
             </div>
-            <div class="map-hud" aria-live="polite">
-              <span id="mapPlayerStatus">Nova • Crewmate</span>
-              <span id="mapTaskStatus">Tasks 0/2</span>
-              <span class="map-privacy">Local view • nearby only</span>
-              <div class="map-task-progress" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="mapTaskFill"></span></div>
+            <div class="map-topbar">
+              <div class="task-meter-wrap"><span id="mapTaskStatus">Tasks 0/2</span><div class="task-meter" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="mapTaskFill"></span></div></div>
+              <span id="mapPlayerStatus" class="view-chip">Nova • Crewmate</span>
+              <span class="view-chip view-chip-soft">Nearby view</span>
             </div>
             <div id="sabotageAlert" class="sabotage-alert" aria-live="assertive" hidden></div>
-            <div class="map-action-bar">
-              <button id="mapTaskButton" class="map-action-button" type="button">Do next task</button>
-              <button id="mapEmergencyButton" class="map-action-button emergency-button" type="button">Emergency</button>
-            </div>
-            <div class="map-dpad" aria-label="Touch movement controls">
-              <span></span><button class="dpad-button" data-map-dx="0" data-map-dy="-5" type="button" aria-label="Move up">▲</button><span></span>
-              <button class="dpad-button" data-map-dx="-5" data-map-dy="0" type="button" aria-label="Move left">◀</button><button class="dpad-button" data-map-dx="0" data-map-dy="5" type="button" aria-label="Move down">▼</button><button class="dpad-button" data-map-dx="5" data-map-dy="0" type="button" aria-label="Move right">▶</button>
+            <div class="map-bottom">
+              <span id="mapLocation" class="location-chip">Cafeteria</span>
+              <div class="map-dpad" aria-label="Touch movement controls">
+                <span></span><button class="dpad-button" data-map-dx="0" data-map-dy="-5" type="button" aria-label="Move up">▲</button><span></span>
+                <button class="dpad-button" data-map-dx="-5" data-map-dy="0" type="button" aria-label="Move left">◀</button><button class="dpad-button" data-map-dx="0" data-map-dy="5" type="button" aria-label="Move down">▼</button><button class="dpad-button" data-map-dx="5" data-map-dy="0" type="button" aria-label="Move right">▶</button>
+              </div>
+              <div class="map-action-buttons"><button id="mapTaskButton" class="map-button" type="button">Do task</button><button id="mapEmergencyButton" class="map-button map-button-danger" type="button">Emergency</button></div>
             </div>
           </div>
-          <div class="board-hint"><span class="pulse-dot"></span> Your camera follows you. Click nearby space, use arrow keys/WASD, or use the movement controls to explore.</div>
-          <details class="map-guide">
-            <summary>Open map guide</summary>
-            <img src="/assets/ship-guide.jpg" alt="Ship room map guide" />
-          </details>
+          <p class="board-hint"><span class="pulse-dot"></span> Click nearby space, use WASD/arrow keys, or use the directional pad.</p>
+          <details class="map-guide"><summary>Open room guide</summary><img src="/assets/ship-guide.jpg" alt="Room guide for the Starling ship" /></details>
           <div id="roster" class="roster" aria-label="Crew roster"></div>
         </section>
 
         <aside class="side-column">
-          <section class="panel broadcaster-panel" aria-labelledby="broadcaster-title">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">SHIP AI</p>
-                <h2 id="broadcaster-title">Friendly broadcaster</h2>
-              </div>
-              <span id="broadcastSource" class="source-pill">Local</span>
-            </div>
-            <p id="broadcastMessage" class="broadcast-message" aria-live="polite">Loading the ship AI…</p>
-            <div class="command-row" aria-label="Test command suite">
-              <button class="command-button" data-command="rules" type="button">Rules</button>
-              <button class="command-button" data-command="tasks" type="button">Tasks</button>
-              <button class="command-button" data-command="events" type="button">Events</button>
-              <button class="command-button" data-command="win" type="button">Win check</button>
-            </div>
-            <form id="commandForm" class="command-form">
-              <label class="sr-only" for="commandInput">Test a broadcaster command</label>
-              <input id="commandInput" class="text-input" type="text" placeholder="Try: rules, tasks, events, or win" autocomplete="off" />
-              <button class="button button-primary" type="submit">Ask</button>
-            </form>
+          <section class="panel ai-panel" aria-labelledby="ai-title">
+            <div class="panel-heading"><div><p class="eyebrow">SHIP AI</p><h2 id="ai-title">Friendly broadcaster</h2></div><span id="broadcastSource" class="source-pill">Local</span></div>
+            <p id="broadcastMessage" class="broadcast-message" aria-live="polite">Loading ship guidance…</p>
+            <div class="command-row"><button class="command-button" data-command="rules" type="button">Rules</button><button class="command-button" data-command="tasks" type="button">My tasks</button><button class="command-button" data-command="events" type="button">Clues</button><button class="command-button" data-command="win" type="button">Win check</button></div>
+            <form id="commandForm" class="command-form"><label class="sr-only" for="commandInput">Ask the ship AI</label><input id="commandInput" class="text-input" type="text" placeholder="Try: rules, tasks, clues, or win" autocomplete="off" /><button class="button button-primary" type="submit">Ask</button></form>
             <p id="broadcastError" class="error-note" aria-live="polite"></p>
           </section>
 
           <section id="meetingPanel" class="panel meeting-panel" aria-labelledby="meeting-title" hidden>
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">MEETING</p>
-                <h2 id="meeting-title">Discuss and vote</h2>
-              </div>
-              <span id="meetingCount" class="source-pill">0 votes</span>
-            </div>
-            <p id="meetingReason" class="meeting-reason"></p>
-            <div id="meetingControls" class="meeting-controls"></div>
-            <div id="meetingTally" class="meeting-tally" aria-live="polite"></div>
+            <div class="panel-heading"><div><p class="eyebrow">MEETING</p><h2 id="meeting-title">Talk and vote</h2></div><span id="meetingCount" class="source-pill">0 votes</span></div>
+            <p id="meetingReason" class="meeting-reason"></p><div id="meetingControls" class="meeting-controls"></div><div id="meetingTally" class="meeting-tally" aria-live="polite"></div>
           </section>
 
-          <section class="panel selected-panel" aria-labelledby="selected-title">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">PLAYER CONTROL</p>
-                <h2 id="selected-title">Selected player</h2>
-              </div>
-            </div>
-            <div id="selectedPlayer" class="selected-player"></div>
-            <div id="actionControls" class="action-controls"></div>
+          <section class="panel player-panel" aria-labelledby="player-title">
+            <div class="panel-heading"><div><p class="eyebrow">PLAYER CONTROL</p><h2 id="player-title">Active player</h2></div></div>
+            <div id="selectedPlayer" class="selected-player"></div><div id="actionControls" class="action-controls"></div>
           </section>
 
           <section class="panel events-panel" aria-labelledby="events-title">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">LIVE FEED</p>
-                <h2 id="events-title">What is happening</h2>
-              </div>
-            </div>
+            <div class="panel-heading"><div><p class="eyebrow">LIVE FEED</p><h2 id="events-title">What is happening</h2></div></div>
             <div id="eventFeed" class="event-feed" aria-live="polite"></div>
           </section>
         </aside>
       </main>
 
-      <section class="rules-strip" aria-labelledby="quick-rules-title">
-        <div>
-          <p class="eyebrow">QUICK RULES</p>
-          <h2 id="quick-rules-title">Five roles, one ship</h2>
-        </div>
-        <div id="roleLegend" class="role-legend"></div>
-      </section>
+      <section class="rules-strip" aria-labelledby="rules-title"><div><p class="eyebrow">QUICK RULES</p><h2 id="rules-title">Five roles, one ship</h2></div><div id="roleLegend" class="role-legend"></div></section>
     </div>
     <script src="/app.js" defer></script>
   </body>
