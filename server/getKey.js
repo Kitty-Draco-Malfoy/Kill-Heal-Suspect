@@ -46,8 +46,8 @@ const KEYGEN_REQUEST_TIMEOUT_MS = 4000;
 function loadKeygenConfig() {
   const fileValues = loadEnvFile();
   return {
-    baseUrl: String(fileValues.KEYGEN_URL || process.env.KEYGEN_URL || "").replace(/\/+$/, ""),
-    token: fileValues.KEYGEN_TOKEN || process.env.KEYGEN_TOKEN,
+    baseUrl: String(process.env.KEYGEN_URL || fileValues.KEYGEN_URL || "").replace(/\/+$/, ""),
+    token: process.env.KEYGEN_TOKEN || fileValues.KEYGEN_TOKEN,
   };
 }
 
@@ -71,6 +71,25 @@ function makeKeygenError(message, fix) {
   return new KeygenError(message, fix);
 }
 
+async function readJsonResponse(response) {
+  const raw = await response.text();
+  if (!raw.trim()) {
+    throw makeKeygenError(
+      `MindDo returned an empty response (HTTP ${response.status}).`,
+      "Check KEYGEN_URL and make sure /api/lookup-key returns JSON with apiKey and expiresAt."
+    );
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw makeKeygenError(
+      `MindDo returned a non-JSON response (HTTP ${response.status}).`,
+      "Check KEYGEN_URL: it must be the MindDo API base URL, and /api/lookup-key must return JSON with apiKey and expiresAt. Do not include /api/lookup-key in KEYGEN_URL."
+    );
+  }
+}
+
 async function requestNewKey() {
   const { baseUrl, token } = loadKeygenConfig();
 
@@ -89,11 +108,12 @@ async function requestNewKey() {
       method: "POST",
       headers: {
         Accept: "application/json",
+        "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
+      body: "{}",
       signal: AbortSignal.timeout(KEYGEN_REQUEST_TIMEOUT_MS),
     });
-    body = await response.json();
   } catch (error) {
     throw makeKeygenError(
       "The AI connection could not be reached.",
@@ -101,16 +121,19 @@ async function requestNewKey() {
     );
   }
 
+  body = await readJsonResponse(response);
+
   if (!response.ok || body?.error) {
+    const errorBody = typeof body?.error === "string" ? { message: body.error } : body?.error;
     throw makeKeygenError(
-      body?.error?.message || `MindDo returned HTTP ${response.status}.`,
-      body?.error?.fix || "Check the MindDo settings and try again."
+      errorBody?.message || `MindDo returned HTTP ${response.status}.`,
+      errorBody?.fix || "Check the MindDo settings and try again."
     );
   }
 
-  const expiresAt = Date.parse(body?.expiresAt || "");
+  const expiresAt = typeof body?.expiresAt === "number" ? body.expiresAt : Date.parse(body?.expiresAt || "");
 
-  if (!body?.apiKey || !Number.isFinite(expiresAt)) {
+  if (typeof body?.apiKey !== "string" || !body.apiKey.trim() || !Number.isFinite(expiresAt)) {
     throw makeKeygenError(
       "MindDo returned an incomplete AI key response.",
       "Make sure the response includes apiKey and expiresAt."
@@ -120,20 +143,6 @@ async function requestNewKey() {
   cachedApiKey = body.apiKey;
   cachedExpiresAt = expiresAt;
   return cachedApiKey;
-}
-
-async function requestWithOneRetry() {
-  let lastError;
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      return await requestNewKey();
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError;
 }
 
 /**
@@ -150,7 +159,7 @@ async function getKey({ forceRefresh = false } = {}) {
 
   if (!requestInFlight) {
     if (forceRefresh) clearCachedKey();
-    requestInFlight = requestWithOneRetry().finally(() => {
+    requestInFlight = requestNewKey().finally(() => {
       requestInFlight = null;
     });
   }

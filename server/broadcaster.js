@@ -70,6 +70,15 @@ function extractResponseText(body) {
   return parts.map((part) => part.text || "").join(" ").trim();
 }
 
+async function readOpenAIResponse(response) {
+  const raw = await response.text();
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`OpenAI returned a non-JSON response (HTTP ${response.status}).`);
+  }
+}
+
 async function askOpenAI(prompt) {
   let apiKey = await getKey();
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -78,7 +87,7 @@ async function askOpenAI(prompt) {
       headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-4o-mini", input: prompt }),
     });
-    const body = await response.json();
+    const body = await readOpenAIResponse(response);
     if ((response.status === 401 || response.status === 403) && attempt === 0) {
       clearCachedKey();
       apiKey = await getKey({ forceRefresh: true });
