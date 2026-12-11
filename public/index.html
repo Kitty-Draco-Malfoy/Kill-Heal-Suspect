@@ -28,8 +28,8 @@
             <div><p class="eyebrow">LOCAL SHIP VIEW</p><h2 id="ship-title">The Starling</h2></div>
             <p id="winnerBanner" class="winner-banner" aria-live="polite"></p>
           </div>
-          <div id="shipBoard" class="ship-board" aria-label="Top-down 2D-style spaceship view around the active player">
-            <canvas id="renderCanvas" class="render-canvas" aria-label="Babylon.js top-down spaceship map"></canvas>
+          <div id="shipBoard" class="ship-board" aria-label="Zoomed corridor deck around the active player">
+            <canvas id="renderCanvas" class="render-canvas" aria-label="Babylon.js corridor map mesh"></canvas>
             <div class="map-topbar">
               <div class="task-meter-wrap"><span id="mapTaskStatus">Tasks 0/3</span><div class="task-meter" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="mapTaskFill"></span></div></div>
               <span id="mapPlayerStatus" class="view-chip">Nova • Crewmate</span>
@@ -45,7 +45,7 @@
               <div class="map-action-buttons"><button id="mapTaskButton" class="map-button" type="button">Do task</button><button id="mapEmergencyButton" class="map-button map-button-danger" type="button">Emergency</button></div>
             </div>
           </div>
-          <p class="board-hint"><span class="pulse-dot"></span> Top-down 2D-style Babylon view • detailed rooms, real task stations, and a server-controlled crew.</p>
+          <p class="board-hint"><span class="pulse-dot"></span> Hold the arrow keys to glide through the corridors • player physics and NPC routes are server-controlled.</p>
           <details class="map-guide"><summary>Open room guide</summary><img src="/assets/ship-guide.jpg" alt="Room guide for the Starling ship" /></details>
           <div id="roster" class="roster" aria-label="Crew roster"></div>
         </section>

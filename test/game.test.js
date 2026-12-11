@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { applyAction, cloneStateForViewer, createInitialState, ROLES, taskIsComplete } = require("../server/gameEngine");
+const { advanceNpcBehavior, applyAction, cloneStateForViewer, createInitialState, ROLES, taskIsComplete } = require("../server/gameEngine");
 
 function finishInnocentTasks(state) {
   state.players.filter((player) => player.role === "innocent").forEach((player) => {
@@ -74,16 +74,28 @@ test("killers win when they match the living non-killers", () => {
   assert.equal(state.winner, "killers");
 });
 
-test("players can move and killers can vent", () => {
+test("players accelerate through physics and killers can vent", () => {
   const state = createInitialState();
   const beforeX = state.players.find((player) => player.id === "nova").x;
-  applyAction(state, { type: "move", actorId: "nova", dx: 5, dy: 0 });
-  assert.equal(state.players.find((player) => player.id === "nova").x, beforeX + 5);
+  applyAction(state, { type: "move", actorId: "nova", inputX: 1, inputY: 0, dtMs: 100 });
+  assert.ok(state.players.find((player) => player.id === "nova").x > beforeX);
+  assert.ok(state.players.find((player) => player.id === "nova").x - beforeX < 2);
+  assert.ok(state.players.find((player) => player.id === "nova").vx > 0);
   applyAction(state, { type: "vent", actorId: "jax" });
   applyAction(state, { type: "vent-travel", actorId: "jax", ventId: "medbay" });
   applyAction(state, { type: "vent-exit", actorId: "jax" });
   assert.equal(state.players.find((player) => player.id === "jax").room, "Medbay");
   assert.equal(state.players.find((player) => player.id === "jax").inVent, false);
+});
+
+test("NPCs follow corridor waypoints toward their task rooms", () => {
+  const state = createInitialState();
+  const npc = state.players.find((player) => player.id === "ash");
+  const before = { x: npc.x, y: npc.y };
+  for (let step = 0; step < 8; step += 1) advanceNpcBehavior(state, "nova", 0.25);
+  assert.ok(npc.x > before.x);
+  assert.ok(Math.abs(npc.y - before.y) < 8);
+  assert.ok(npc.vx > 0 || npc.vy !== 0);
 });
 
 test("meetings accept reports and the most votes eject one player", () => {

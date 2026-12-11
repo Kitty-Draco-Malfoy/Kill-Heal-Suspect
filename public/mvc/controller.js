@@ -18,6 +18,13 @@ class ShipController {
     this.model = model;
     this.elements = elements;
     this.busy = false;
+    this.heldKeys = new Set();
+    this.movementFrame = 0;
+    this.movementRequestsInFlight = 0;
+    this.movementSequence = 0;
+    this.latestMovementResponse = 0;
+    this.lastMovementAt = 0;
+    this.lastMovementWasActive = false;
     this.view = new ShipView(elements, {
       activePlayerId: () => this.model.activePlayerId,
       onAction: (action) => this.sendAction(action),
@@ -52,14 +59,53 @@ class ShipController {
     document.querySelector("#resetButton").addEventListener("click", () => this.resetGame());
     this.elements.mapTaskButton.addEventListener("click", () => this.handleTaskButton());
     this.elements.mapEmergencyButton.addEventListener("click", () => this.sendAction({ type: "emergency", actorId: this.model.activePlayerId }));
-    document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => this.sendAction({ type: "move", actorId: this.model.activePlayerId, dx: Number(button.dataset.mapDx), dy: Number(button.dataset.mapDy) })));
+    document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => this.sendAction({ type: "move", actorId: this.model.activePlayerId, inputX: Number(button.dataset.mapDx) / 5, inputY: Number(button.dataset.mapDy) / 5, dtMs: 140 })));
     document.querySelectorAll("[data-command]").forEach((button) => button.addEventListener("click", () => this.runCommand(button.dataset.command)));
     document.querySelector("#commandForm").addEventListener("submit", (event) => { event.preventDefault(); const input = document.querySelector("#commandInput"); this.runCommand(input.value); input.value = ""; });
+    const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
     window.addEventListener("keydown", (event) => {
-      if (this.busy || !this.model.state || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
-      const moves = { ArrowUp: [0, -5], w: [0, -5], ArrowDown: [0, 5], s: [0, 5], ArrowLeft: [-5, 0], a: [-5, 0], ArrowRight: [5, 0], d: [5, 0] };
-      const move = moves[event.key]; if (!move) return; event.preventDefault(); this.sendAction({ type: "move", actorId: this.model.activePlayerId, dx: move[0], dy: move[1] });
+      if (!this.model.state || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName) || !movementKeys.has(event.key)) return;
+      event.preventDefault(); this.heldKeys.add(event.key); this.startMovementLoop();
     });
+    window.addEventListener("keyup", (event) => { if (movementKeys.has(event.key)) { event.preventDefault(); this.heldKeys.delete(event.key); this.startMovementLoop(); } });
+    window.addEventListener("blur", () => { this.heldKeys.clear(); this.startMovementLoop(); });
+  }
+
+  movementVector() {
+    const vector = { x: 0, y: 0 };
+    for (const key of this.heldKeys) {
+      if (key === "ArrowUp" || key === "w") vector.y -= 1;
+      if (key === "ArrowDown" || key === "s") vector.y += 1;
+      if (key === "ArrowLeft" || key === "a") vector.x -= 1;
+      if (key === "ArrowRight" || key === "d") vector.x += 1;
+    }
+    const length = Math.hypot(vector.x, vector.y) || 1;
+    return { x: vector.x / length, y: vector.y / length };
+  }
+
+  startMovementLoop() {
+    if (this.movementFrame) return;
+    const frame = (timestamp) => {
+      const active = this.heldKeys.size > 0;
+      const shouldSend = active || this.lastMovementWasActive;
+      if (shouldSend && !this.busy && this.movementRequestsInFlight < 3 && timestamp - this.lastMovementAt >= 50) this.sendMovement(this.movementVector(), timestamp);
+      if (this.heldKeys.size || this.lastMovementWasActive || this.movementRequestsInFlight) this.movementFrame = window.requestAnimationFrame(frame);
+      else this.movementFrame = 0;
+    };
+    this.movementFrame = window.requestAnimationFrame(frame);
+  }
+
+  async sendMovement(vector, timestamp) {
+    const sequence = ++this.movementSequence;
+    this.movementRequestsInFlight += 1;
+    const dtMs = 55;
+    this.lastMovementAt = timestamp;
+    try {
+      const body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "move", actorId: this.model.activePlayerId, viewerId: this.model.activePlayerId, inputX: vector.x, inputY: vector.y, dtMs }) });
+      if (sequence >= this.latestMovementResponse) { this.latestMovementResponse = sequence; this.model.applyResponse(body); this.render(); }
+      this.lastMovementWasActive = this.heldKeys.size > 0;
+    } catch (error) { this.view.setError(error.message); if (!this.heldKeys.size) this.lastMovementWasActive = false; }
+    finally { this.movementRequestsInFlight -= 1; this.startMovementLoop(); }
   }
 
   async selectPlayer(playerId) {
@@ -68,7 +114,7 @@ class ShipController {
   }
 
   async refreshState() {
-    if (this.busy || !this.model.state) return;
+    if (this.busy || !this.model.state || this.heldKeys.size || this.movementRequestsInFlight) return;
     try { this.model.applyResponse(await this.requestJson(`/api/game?viewerId=${encodeURIComponent(this.model.activePlayerId)}`)); this.render(); } catch (error) { this.view.setError(error.message); }
   }
 

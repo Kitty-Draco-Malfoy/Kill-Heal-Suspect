@@ -1,11 +1,15 @@
 const ROOM_LAYOUT = {
-  Bridge: { x: -8, z: -5, width: 5, depth: 4, color: "#315a77" },
-  Medbay: { x: 8, z: -5, width: 5, depth: 4, color: "#386c70" },
+  Bridge: { x: -6, z: -3.9, width: 5, depth: 4, color: "#315a77" },
+  Medbay: { x: 6, z: -3.9, width: 5, depth: 4, color: "#386c70" },
   Cafeteria: { x: 0, z: 0, width: 6, depth: 5, color: "#695a43" },
-  Reactor: { x: -8, z: 5, width: 5, depth: 4, color: "#643c55" },
-  "Engine Room": { x: 8, z: 5, width: 5, depth: 4, color: "#435878" },
-  Corridors: { x: 0, z: -3.3, width: 4, depth: 2, color: "#34415d" },
+  Reactor: { x: -6, z: 3.9, width: 5, depth: 4, color: "#643c55" },
+  "Engine Room": { x: 6, z: 3.9, width: 5, depth: 4, color: "#435878" },
 };
+
+const CORRIDOR_LAYOUT = [
+  { x: 0, z: -3.4, width: 15.5, depth: 1.65 }, { x: 0, z: 0, width: 15.5, depth: 1.65 }, { x: 0, z: 3.4, width: 15.5, depth: 1.65 },
+  { x: -6.2, z: 0, width: 1.65, depth: 10.2 }, { x: 0, z: 0, width: 1.65, depth: 10.2 }, { x: 6.2, z: 0, width: 1.65, depth: 10.2 },
+];
 
 export class ShipView {
   constructor(elements, handlers) {
@@ -16,6 +20,7 @@ export class ShipView {
     this.scene = null;
     this.camera = null;
     this.deck = null;
+    this.cameraFollowTarget = null;
     this.playerMeshes = new Map();
     this.roomMaterials = new Map();
   }
@@ -26,26 +31,26 @@ export class ShipView {
     this.engine = new B.Engine(this.elements.renderCanvas, true, { preserveDrawingBuffer: true, stencil: true });
     this.scene = new B.Scene(this.engine);
     this.scene.clearColor = new B.Color4(0.025, 0.055, 0.1, 1);
-    this.camera = new B.ArcRotateCamera("shipCamera", -Math.PI / 2, 0.01, 30, new B.Vector3(0, 0, 0), this.scene);
+    this.camera = new B.FreeCamera("shipCamera", new B.Vector3(0, 20, 0), this.scene);
     this.camera.mode = B.Camera.ORTHOGRAPHIC_CAMERA;
-    this.camera.orthoLeft = -13;
-    this.camera.orthoRight = 13;
-    this.camera.orthoTop = 9;
-    this.camera.orthoBottom = -9;
+    this.camera.rotation.set(Math.PI / 2, 0, 0);
+    this.resizeCamera();
     this.camera.inputs.clear();
+    this.camera.detachControl();
     const hemi = new B.HemisphericLight("shipAmbient", new B.Vector3(0, 1, 0), this.scene);
     hemi.intensity = 0.78;
     const key = new B.DirectionalLight("shipKey", new B.Vector3(-0.4, -1, -0.2), this.scene);
     key.position = new B.Vector3(0, 14, -8);
     key.intensity = 0.65;
     this.buildShip();
+    this.scene.onBeforeRenderObservable.add(() => this.smoothScene());
     this.scene.onPointerObservable.add((pointerInfo) => {
       if (pointerInfo.type !== B.PointerEventTypes.POINTERPICK || !pointerInfo.pickInfo?.hit || !pointerInfo.pickInfo.pickedMesh?.metadata?.walkable) return;
       const point = pointerInfo.pickInfo.pickedPoint;
       this.handlers.onMapMove(this.xFromWorld(point.x), this.yFromWorld(point.z));
     });
     this.engine.runRenderLoop(() => this.scene.render());
-    window.addEventListener("resize", () => this.engine.resize());
+    window.addEventListener("resize", () => { this.engine.resize(); this.resizeCamera(); });
   }
 
   material(name, color, emissive = false) {
@@ -65,7 +70,7 @@ export class ShipView {
     this.deck = B.MeshBuilder.CreateGround("shipDeck", { width: 23, height: 16 }, this.scene);
     this.deck.position.y = 0;
     this.deck.material = this.material("deck", "#1c3045");
-    this.deck.metadata = { walkable: true };
+    this.deck.metadata = { walkable: false };
 
     for (const [name, room] of Object.entries(ROOM_LAYOUT)) {
       const floor = B.MeshBuilder.CreateBox(`room-${name}`, { width: room.width, height: 0.18, depth: room.depth }, this.scene);
@@ -76,15 +81,34 @@ export class ShipView {
       this.addRoomLabel(name, room.x, room.z, room.width);
       this.addRoomWalls(room);
     }
-
-    const corridorMaterial = this.material("corridor-material", "#314a61");
-    for (const [x, z, width, depth] of [[0, -2.6, 2.2, 7], [-4.5, -2.6, 5.5, 1.2], [4.5, -2.6, 5.5, 1.2], [0, 3.2, 2.2, 6]]) {
-      const corridor = B.MeshBuilder.CreateBox("corridor", { width, height: 0.12, depth }, this.scene);
-      corridor.position.set(x, 0.09, z);
-      corridor.material = corridorMaterial;
-      corridor.metadata = { walkable: true };
-    }
+    this.buildCorridors();
+    this.addRoomLabel("Corridors", 0, -1.9, 3.6);
     this.addRoomDetails();
+  }
+
+  resizeCamera() {
+    if (!this.camera) return;
+    const aspect = Math.max(1, this.elements.renderCanvas.clientWidth / Math.max(1, this.elements.renderCanvas.clientHeight));
+    const viewHeight = 8.2;
+    this.camera.orthoTop = viewHeight / 2; this.camera.orthoBottom = -viewHeight / 2;
+    this.camera.orthoLeft = -(viewHeight * aspect) / 2; this.camera.orthoRight = (viewHeight * aspect) / 2;
+  }
+
+  buildCorridors() {
+    const B = this.BABYLON;
+    const corridorMaterial = this.material("corridor-material", "#2e4d67");
+    const edgeMaterial = this.material("corridor-edge-material", "#71a1b8", true);
+    CORRIDOR_LAYOUT.forEach((segment, index) => {
+      const floor = B.MeshBuilder.CreateBox(`corridor-floor-${index}`, { width: segment.width, height: 0.14, depth: segment.depth }, this.scene);
+      floor.position.set(segment.x, 0.1, segment.z); floor.material = corridorMaterial; floor.metadata = { walkable: true, corridor: true };
+      const horizontal = segment.width > segment.depth;
+      const edgeSize = 0.08;
+      const edgeOffsets = horizontal ? [[0, -segment.depth / 2], [0, segment.depth / 2]] : [[-segment.width / 2, 0], [segment.width / 2, 0]];
+      edgeOffsets.forEach(([offsetX, offsetZ], edgeIndex) => {
+        const edge = B.MeshBuilder.CreateBox(`corridor-rail-${index}-${edgeIndex}`, { width: horizontal ? segment.width : edgeSize, height: 0.32, depth: horizontal ? edgeSize : segment.depth }, this.scene);
+        edge.position.set(segment.x + offsetX, 0.25, segment.z + offsetZ); edge.material = edgeMaterial;
+      });
+    });
   }
 
   detailBox(name, x, z, width, depth, color, height = 0.12, y = 0.22) {
@@ -102,20 +126,20 @@ export class ShipView {
   addRoomDetails() {
     const B = this.BABYLON;
     // Bridge: navigation consoles, seats, and a radar screen.
-    [-8.9, -8, -7.1].forEach((x, index) => { this.detailBox(`bridge-console-${index}`, x, -5.8, 0.68, 0.38, "#102238", 0.22, 0.36); this.detailBox(`bridge-screen-${index}`, x, -5.58, 0.42, 0.04, "#65d7e8", 0.03, 0.5); });
-    this.detailCylinder("bridge-radar", -8, -4.15, 1.05, "#263b56", 0.18, 0.3); this.detailCylinder("bridge-radar-glow", -8, -4.15, 0.72, "#59d7d0", 0.03, 0.42);
+    [-6.9, -6, -5.1].forEach((x, index) => { this.detailBox(`bridge-console-${index}`, x, -4.7, 0.68, 0.38, "#102238", 0.22, 0.36); this.detailBox(`bridge-screen-${index}`, x, -4.48, 0.42, 0.04, "#65d7e8", 0.03, 0.5); });
+    this.detailCylinder("bridge-radar", -6, -2.95, 1.05, "#263b56", 0.18, 0.3); this.detailCylinder("bridge-radar-glow", -6, -2.95, 0.72, "#59d7d0", 0.03, 0.42);
     // Medbay: two beds and a scanner station.
-    [-6.9, -4.85].forEach((x, index) => { this.detailBox(`medbay-bed-${index}`, 7.1, x, 1.7, 0.72, "#dfe9ed", 0.18, 0.32); this.detailBox(`medbay-pillow-${index}`, 7.1, x - 0.22, 0.72, 0.2, "#86b6c7", 0.08, 0.44); });
-    this.detailCylinder("medbay-scanner", 9.15, -5, 1.1, "#1e3d55", 0.16, 0.3); this.detailCylinder("medbay-scanner-ring", 9.15, -5, 0.78, "#75f2da", 0.04, 0.42);
+    [-4.95, -3.05].forEach((z, index) => { this.detailBox(`medbay-bed-${index}`, 6, z, 1.7, 0.72, "#dfe9ed", 0.18, 0.32); this.detailBox(`medbay-pillow-${index}`, 6, z - 0.22, 0.72, 0.2, "#86b6c7", 0.08, 0.44); });
+    this.detailCylinder("medbay-scanner", 7.15, -3.9, 1.1, "#1e3d55", 0.16, 0.3); this.detailCylinder("medbay-scanner-ring", 7.15, -3.9, 0.78, "#75f2da", 0.04, 0.42);
     // Cafeteria: round tables, seats, trays, and a serving counter.
     [[-1.45, -0.85], [1.35, -0.85], [-1.45, 1.05], [1.35, 1.05]].forEach(([x, z], index) => { this.detailCylinder(`cafeteria-table-${index}`, x, z, 1.1, "#3f2f29", 0.16, 0.32); [[-0.62, 0], [0.62, 0], [0, -0.62], [0, 0.62]].forEach(([dx, dz], seatIndex) => this.detailCylinder(`cafeteria-seat-${index}-${seatIndex}`, x + dx, z + dz, 0.22, "#c8a878", 0.14, 0.25)); });
     this.detailBox("cafeteria-counter", 0, 2.05, 4.2, 0.34, "#c19a64", 0.2, 0.35); this.detailBox("garbage-station", 2.05, 1.1, 0.45, 0.7, "#8b98a0", 0.42, 0.45);
     // Reactor: a glowing core, warning panels, and pipe markers.
-    this.detailCylinder("reactor-core", -8, 5, 1.55, "#752f5d", 0.3, 0.36); this.detailCylinder("reactor-core-light", -8, 5, 1.05, "#ff557d", 0.06, 0.55);
-    [-9.8, -6.2].forEach((x, index) => { this.detailBox(`reactor-panel-${index}`, x, 4.25, 0.7, 0.25, "#d4a63f", 0.18, 0.33); this.detailBox(`reactor-pipe-${index}`, x, 5.85, 0.22, 1.15, "#8ba6bb", 0.2, 0.35); });
+    this.detailCylinder("reactor-core", -6, 3.9, 1.55, "#752f5d", 0.3, 0.36); this.detailCylinder("reactor-core-light", -6, 3.9, 1.05, "#ff557d", 0.06, 0.55);
+    [-7.8, -4.2].forEach((x, index) => { this.detailBox(`reactor-panel-${index}`, x, 3.15, 0.7, 0.25, "#d4a63f", 0.18, 0.33); this.detailBox(`reactor-pipe-${index}`, x, 4.75, 0.22, 1.15, "#8ba6bb", 0.2, 0.35); });
     // Engine room: fuel tanks, pipes, and a large engine block.
-    this.detailBox("engine-block", 8, 5, 2.25, 1.2, "#263d5e", 0.32, 0.38); this.detailBox("engine-glow", 8, 5, 1.2, 0.18, "#5bdbff", 0.04, 0.58);
-    [7.05, 8, 8.95].forEach((x, index) => { this.detailCylinder(`fuel-tank-${index}`, x, 6.05, 0.55, "#8193a6", 0.28, 0.4); this.detailBox(`fuel-level-${index}`, x, 5.72, 0.12, 0.35, "#f2bf4e", 0.04, 0.57); });
+    this.detailBox("engine-block", 6, 3.9, 2.25, 1.2, "#263d5e", 0.32, 0.38); this.detailBox("engine-glow", 6, 3.9, 1.2, 0.18, "#5bdbff", 0.04, 0.58);
+    [5.05, 6, 6.95].forEach((x, index) => { this.detailCylinder(`fuel-tank-${index}`, x, 4.95, 0.55, "#8193a6", 0.28, 0.4); this.detailBox(`fuel-level-${index}`, x, 4.62, 0.12, 0.35, "#f2bf4e", 0.04, 0.57); });
     // Corridors: crates, doors, and colored wire panels.
     this.detailBox("corridor-crate-a", -1.35, -2.75, 0.7, 0.7, "#8b6f51", 0.42, 0.38); this.detailBox("corridor-crate-b", 1.25, 3.45, 0.75, 0.58, "#5d7992", 0.35, 0.34);
     ["#e85d75", "#59d7d0", "#f2bf4e", "#73a7ff"].forEach((color, index) => this.detailBox(`wire-panel-${index}`, -0.8 + index * 0.5, -3.3, 0.26, 0.12, color, 0.05, 0.48));
@@ -126,15 +150,35 @@ export class ShipView {
     const wallMaterial = this.material("wall-material", "#6a7e91", true);
     const wallHeight = 0.75;
     const thickness = 0.12;
-    const walls = [
-      [room.width, thickness, 0, room.depth / 2], [room.width, thickness, 0, -room.depth / 2],
-      [thickness, room.depth, room.width / 2, 0], [thickness, room.depth, -room.width / 2, 0],
-    ];
-    walls.forEach(([width, depth, offsetX, offsetZ]) => {
-      const wall = B.MeshBuilder.CreateBox("room-wall", { width, height: wallHeight, depth }, this.scene);
-      wall.position.set(room.x + offsetX, wallHeight / 2, room.z + offsetZ);
-      wall.material = wallMaterial;
-    });
+    const doors = {
+      Bridge: { bottom: 1.5 }, Medbay: { bottom: 1.5 }, Reactor: { top: 1.5 }, "Engine Room": { top: 1.5 },
+      Cafeteria: { top: 1.25, bottom: 1.25, left: 1.25, right: 1.25 },
+    }[Object.entries(ROOM_LAYOUT).find(([name, value]) => value === room)?.[0]] || {};
+    const addHorizontal = (side, gap) => {
+      const z = room.z + (side === "top" ? -room.depth / 2 : room.depth / 2);
+      if (!gap) {
+        const wall = B.MeshBuilder.CreateBox("room-wall", { width: room.width, height: wallHeight, depth: thickness }, this.scene);
+        wall.position.set(room.x, wallHeight / 2, z); wall.material = wallMaterial; return;
+      }
+      const segmentWidth = (room.width - gap) / 2;
+      [-1, 1].forEach((direction) => {
+        const wall = B.MeshBuilder.CreateBox("room-wall", { width: segmentWidth, height: wallHeight, depth: thickness }, this.scene);
+        wall.position.set(room.x + direction * (gap / 2 + segmentWidth / 2), wallHeight / 2, z); wall.material = wallMaterial;
+      });
+    };
+    const addVertical = (side, gap) => {
+      const x = room.x + (side === "left" ? -room.width / 2 : room.width / 2);
+      if (!gap) {
+        const wall = B.MeshBuilder.CreateBox("room-wall", { width: thickness, height: wallHeight, depth: room.depth }, this.scene);
+        wall.position.set(x, wallHeight / 2, room.z); wall.material = wallMaterial; return;
+      }
+      const segmentDepth = (room.depth - gap) / 2;
+      [-1, 1].forEach((direction) => {
+        const wall = B.MeshBuilder.CreateBox("room-wall", { width: thickness, height: wallHeight, depth: segmentDepth }, this.scene);
+        wall.position.set(x, wallHeight / 2, room.z + direction * (gap / 2 + segmentDepth / 2)); wall.material = wallMaterial;
+      });
+    };
+    addHorizontal("top", doors.top); addHorizontal("bottom", doors.bottom); addVertical("left", doors.left); addVertical("right", doors.right);
   }
 
   addRoomLabel(text, x, z, width) {
@@ -177,13 +221,29 @@ export class ShipView {
       visibleIds.add(player.id);
       let root = this.playerMeshes.get(player.id);
       if (!root) { root = this.makePlayer(player); this.playerMeshes.set(player.id, root); }
-      root.position.set(this.xToWorld(player.x), 0, this.yToWorld(player.y));
+      const target = new this.BABYLON.Vector3(this.xToWorld(player.x), 0, this.yToWorld(player.y));
+      root.metadata.targetPosition = target;
+      if (!root.metadata.initialized) { root.position.copyFrom(target); root.metadata.initialized = true; }
       root.setEnabled(player.alive || player.ghost);
       root.scaling.setAll(player.id === model.activePlayerId ? 1.15 : 0.9);
+      root.rotation.y = Number(player.heading || 0);
       root.getChildMeshes().forEach((mesh) => { mesh.visibility = player.ghost ? 0.38 : 1; });
     }
     this.playerMeshes.forEach((root, id) => { if (!visibleIds.has(id)) root.setEnabled(false); });
-    if (active && Number.isFinite(active.x) && Number.isFinite(active.y)) this.camera.target = new this.BABYLON.Vector3(this.xToWorld(active.x), 0, this.yToWorld(active.y));
+    if (active && Number.isFinite(active.x) && Number.isFinite(active.y)) this.cameraFollowTarget = new this.BABYLON.Vector3(this.xToWorld(active.x), 0, this.yToWorld(active.y));
+  }
+
+  smoothScene() {
+    const B = this.BABYLON;
+    this.playerMeshes.forEach((root) => {
+      if (root.isEnabled() && root.metadata.targetPosition) root.position = B.Vector3.Lerp(root.position, root.metadata.targetPosition, 0.28);
+    });
+    if (this.cameraFollowTarget) {
+      this.camera.position.x += (this.cameraFollowTarget.x - this.camera.position.x) * 0.2;
+      this.camera.position.z += (this.cameraFollowTarget.z - this.camera.position.z) * 0.2;
+      this.camera.position.y = 20;
+      this.camera.rotation.set(Math.PI / 2, 0, 0);
+    }
   }
 
   xToWorld(x) { return (Number(x) / 100) * 20 - 10; }

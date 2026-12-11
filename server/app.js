@@ -8,8 +8,8 @@ const publicDir = path.resolve(__dirname, "..", "public");
 let gameState = createInitialState();
 let nextBroadcastId = 2;
 const developerViewers = new Set();
-let lastHumanActorId = null;
-const npcTimer = setInterval(() => advanceNpcBehavior(gameState, lastHumanActorId), 3000);
+const humanViewers = new Set(["nova"]);
+const npcTimer = setInterval(() => advanceNpcBehavior(gameState, humanViewers, 0.25), 250);
 npcTimer.unref?.();
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
@@ -71,23 +71,24 @@ async function handleRequest(request, response) {
     if (request.method === "GET" && requestUrl.pathname === "/api/rules") return sendJson(response, 200, getRules());
     if (request.method === "GET" && requestUrl.pathname === "/api/game") {
       const viewerId = requestUrl.searchParams.get("viewerId");
+      if (viewerId) humanViewers.add(viewerId);
       return sendJson(response, 200, { state: stateForViewer(viewerId), developer: developerViewers.has(viewerId) });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/reset") {
       gameState = createInitialState();
       nextBroadcastId = 2;
       developerViewers.clear();
-      lastHumanActorId = null;
+      humanViewers.clear(); humanViewers.add(requestUrl.searchParams.get("viewerId") || "nova");
       return sendJson(response, 200, { state: cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")), developer: false });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/action") {
       const action = await readBody(request);
       const event = applyAction(gameState, action);
-      lastHumanActorId = action.viewerId || action.actorId || null;
-      advanceNpcBehavior(gameState, lastHumanActorId);
-      const broadcast = await makeBroadcast({ event, state: gameState, viewerId: action.viewerId || action.actorId });
-      addBroadcast(broadcast);
-      const viewerId = action.viewerId || action.actorId;
+      const viewerId = action.viewerId || action.actorId || null;
+      if (viewerId) humanViewers.add(viewerId);
+      advanceNpcBehavior(gameState, humanViewers, 0.08);
+      const broadcast = event.type === "move" ? null : await makeBroadcast({ event, state: gameState, viewerId: action.viewerId || action.actorId });
+      if (broadcast) addBroadcast(broadcast);
       return sendJson(response, 200, { state: stateForViewer(viewerId), broadcast, developer: developerViewers.has(viewerId) });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/ai/command") {

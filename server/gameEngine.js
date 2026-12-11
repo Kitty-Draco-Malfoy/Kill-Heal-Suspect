@@ -54,7 +54,7 @@ function makeEvent(text, type, actorId = null, targetId = null) { return { id: n
 function createInitialState() {
   nextEventId = 1;
   const players = PLAYER_BLUEPRINTS.map(([id, name, role, room, x, y, color], index) => ({
-    id, name, role, room, x, y, color, tasks: TASKS[index], completedTaskIds: [], activeTaskId: null, taskProgress: 0, alive: true, ghost: false, inVent: false, ventId: null,
+    id, name, role, room, x, y, color, tasks: TASKS[index], completedTaskIds: [], activeTaskId: null, taskProgress: 0, alive: true, ghost: false, inVent: false, ventId: null, vx: 0, vy: 0, heading: 0,
   }));
   return {
     round: 1, status: "playing", winner: null, healerUsed: false, sabotage: null, meeting: null, lastMeeting: null, reportedBodyIds: [], npcTick: 0, players,
@@ -137,20 +137,113 @@ function completeTask(state, actorId) {
 
 const ROOM_CENTERS = Object.freeze({ Bridge: [20, 20], Medbay: [80, 20], Cafeteria: [50, 50], Reactor: [20, 80], "Engine Room": [80, 80], Corridors: [50, 28] });
 
-function advanceNpcBehavior(state, excludedId = null) {
+const PLAYER_RADIUS = 1.25;
+const PLAYER_MAX_SPEED = 16;
+const PLAYER_ACCELERATION = 52;
+const PLAYER_FRICTION = 18;
+const WALKABLE_AREAS = Object.freeze([
+  { minX: 6, maxX: 34, minY: 6, maxY: 34 }, { minX: 66, maxX: 94, minY: 6, maxY: 34 },
+  { minX: 38, maxX: 62, minY: 38, maxY: 62 }, { minX: 6, maxX: 34, minY: 66, maxY: 94 },
+  { minX: 66, maxX: 94, minY: 66, maxY: 94 },
+  { minX: 16, maxX: 84, minY: 17, maxY: 23 }, { minX: 16, maxX: 84, minY: 47, maxY: 53 },
+  { minX: 16, maxX: 84, minY: 77, maxY: 83 }, { minX: 17, maxX: 23, minY: 17, maxY: 83 },
+  { minX: 47, maxX: 53, minY: 17, maxY: 83 }, { minX: 77, maxX: 83, minY: 17, maxY: 83 },
+]);
+const NAVIGATION_NODES = Object.freeze([
+  { id: "bridge", room: "Bridge", x: 20, y: 20 }, { id: "top-left", x: 36, y: 20 }, { id: "top-center", x: 50, y: 20 }, { id: "top-right", x: 64, y: 20 }, { id: "medbay", room: "Medbay", x: 80, y: 20 },
+  { id: "left-center", x: 20, y: 50 }, { id: "west-hub", x: 36, y: 50 }, { id: "cafeteria", room: "Cafeteria", x: 50, y: 50 }, { id: "east-hub", x: 64, y: 50 }, { id: "right-center", x: 80, y: 50 },
+  { id: "reactor", room: "Reactor", x: 20, y: 80 }, { id: "bottom-left", x: 36, y: 80 }, { id: "bottom-center", x: 50, y: 80 }, { id: "bottom-right", x: 64, y: 80 }, { id: "engine", room: "Engine Room", x: 80, y: 80 },
+]);
+const NAVIGATION_LINKS = Object.freeze([
+  ["bridge", "top-left"], ["top-left", "top-center"], ["top-center", "top-right"], ["top-right", "medbay"],
+  ["left-center", "west-hub"], ["west-hub", "cafeteria"], ["cafeteria", "east-hub"], ["east-hub", "right-center"],
+  ["reactor", "bottom-left"], ["bottom-left", "bottom-center"], ["bottom-center", "bottom-right"], ["bottom-right", "engine"],
+  ["bridge", "left-center"], ["left-center", "reactor"], ["top-left", "west-hub"], ["west-hub", "bottom-left"],
+  ["top-center", "cafeteria"], ["cafeteria", "bottom-center"], ["top-right", "east-hub"], ["east-hub", "bottom-right"],
+  ["medbay", "right-center"], ["right-center", "engine"],
+]);
+const NAVIGATION_GRAPH = new Map(NAVIGATION_NODES.map((node) => [node.id, []]));
+NAVIGATION_LINKS.forEach(([from, to]) => { NAVIGATION_GRAPH.get(from).push(to); NAVIGATION_GRAPH.get(to).push(from); });
+const NAVIGATION_NODE_BY_ID = new Map(NAVIGATION_NODES.map((node) => [node.id, node]));
+
+function isInsideWalkableArea(x, y, margin = 0) {
+  return WALKABLE_AREAS.some((area) => x >= area.minX + margin && x <= area.maxX - margin && y >= area.minY + margin && y <= area.maxY - margin);
+}
+
+function nearestNavigationNode(x, y) {
+  return NAVIGATION_NODES.reduce((nearest, node) => {
+    const distance = Math.hypot(x - node.x, y - node.y);
+    return distance < nearest.distance ? { node, distance } : nearest;
+  }, { node: NAVIGATION_NODES[0], distance: Infinity }).node;
+}
+
+function navigationPath(x, y, targetRoom) {
+  const target = NAVIGATION_NODES.find((node) => node.room === targetRoom) || (targetRoom === "Corridors" ? NAVIGATION_NODE_BY_ID.get("top-center") : NAVIGATION_NODE_BY_ID.get("cafeteria"));
+  const start = nearestNavigationNode(x, y);
+  if (start.id === target.id) return [];
+  const queue = [start.id]; const previous = new Map([[start.id, null]]);
+  while (queue.length) {
+    const current = queue.shift();
+    if (current === target.id) break;
+    NAVIGATION_GRAPH.get(current).forEach((neighbor) => { if (!previous.has(neighbor)) { previous.set(neighbor, current); queue.push(neighbor); } });
+  }
+  if (!previous.has(target.id)) return [target];
+  const path = []; let current = target.id;
+  while (current && current !== start.id) { path.unshift(NAVIGATION_NODE_BY_ID.get(current)); current = previous.get(current); }
+  return path;
+}
+
+function approach(current, target, amount) {
+  if (current < target) return Math.min(current + amount, target);
+  return Math.max(current - amount, target);
+}
+
+function resolvePlayerCollisions(state, actor, previousX, previousY) {
+  for (const other of state.players) {
+    if (other.id === actor.id || !other.alive || other.ghost || other.inVent) continue;
+    const dx = actor.x - other.x; const dy = actor.y - other.y; const distance = Math.hypot(dx, dy);
+    if (distance >= PLAYER_RADIUS * 2 || distance === 0) continue;
+    const push = (PLAYER_RADIUS * 2 - distance) / distance;
+    const nextX = actor.x + dx * push * 0.5; const nextY = actor.y + dy * push * 0.5;
+    if (isInsideWalkableArea(nextX, nextY, PLAYER_RADIUS)) { actor.x = nextX; actor.y = nextY; }
+    else { actor.x = previousX; actor.y = previousY; actor.vx = 0; actor.vy = 0; }
+  }
+}
+
+function moveWithPhysics(state, actor, inputX, inputY, deltaSeconds) {
+  const inputLength = Math.hypot(inputX, inputY) || 1;
+  const directionX = inputX / inputLength; const directionY = inputY / inputLength;
+  const hasInput = Math.hypot(inputX, inputY) > 0.01;
+  const targetVx = hasInput ? directionX * PLAYER_MAX_SPEED : 0;
+  const targetVy = hasInput ? directionY * PLAYER_MAX_SPEED : 0;
+  const rate = hasInput ? PLAYER_ACCELERATION : PLAYER_FRICTION;
+  actor.vx = approach(Number(actor.vx || 0), targetVx, rate * deltaSeconds);
+  actor.vy = approach(Number(actor.vy || 0), targetVy, rate * deltaSeconds);
+  if (Math.abs(actor.vx) > 0.05 || Math.abs(actor.vy) > 0.05) actor.heading = Math.atan2(actor.vy, actor.vx);
+  const previousX = actor.x; const previousY = actor.y;
+  const nextX = actor.x + actor.vx * deltaSeconds; const nextY = actor.y + actor.vy * deltaSeconds;
+  if (isInsideWalkableArea(nextX, actor.y, PLAYER_RADIUS)) actor.x = nextX; else actor.vx = 0;
+  if (isInsideWalkableArea(actor.x, nextY, PLAYER_RADIUS)) actor.y = nextY; else actor.vy = 0;
+  resolvePlayerCollisions(state, actor, previousX, previousY);
+  actor.x = clamp(actor.x, 6, 94); actor.y = clamp(actor.y, 8, 92); actor.room = roomForPosition(actor.x, actor.y);
+}
+
+function advanceNpcBehavior(state, excludedId = null, deltaSeconds = 0.25) {
   if (state.status !== "playing" || state.meeting) return;
   state.npcTick = Number(state.npcTick || 0) + 1;
-  state.players.filter((player) => player.id !== excludedId && player.alive && !player.ghost && !player.inVent).forEach((npc) => {
+  const delta = Math.max(0.05, Math.min(0.5, Number(deltaSeconds) || 0.25));
+  const excludedPlayers = excludedId instanceof Set ? excludedId : new Set(excludedId ? [excludedId] : []);
+  state.players.filter((player) => !excludedPlayers.has(player.id) && player.alive && !player.ghost && !player.inVent).forEach((npc) => {
     const task = currentTask(npc); if (!task) return;
-    const [targetX, targetY] = ROOM_CENTERS[task.room] || ROOM_CENTERS.Corridors;
     if (npc.room !== task.room) {
-      const dx = targetX - npc.x; const dy = targetY - npc.y; const distance = Math.hypot(dx, dy) || 1; const step = 4;
-      npc.x = clamp(npc.x + dx / distance * Math.min(step, distance), 6, 94); npc.y = clamp(npc.y + dy / distance * Math.min(step, distance), 8, 92); npc.room = roomForPosition(npc.x, npc.y);
-      if (state.npcTick % 3 === 0) addEvent(state, `${npc.name} walked toward ${task.room}.`, "npc-move", npc.id);
+      const waypoint = navigationPath(npc.x, npc.y, task.room)[0] || { x: ROOM_CENTERS[task.room][0], y: ROOM_CENTERS[task.room][1] };
+      moveWithPhysics(state, npc, waypoint.x - npc.x, waypoint.y - npc.y, delta);
+      if (state.npcTick % 12 === 0) addEvent(state, `${npc.name} walked toward ${task.room}.`, "npc-move", npc.id);
       return;
     }
+    moveWithPhysics(state, npc, 0, 0, delta);
     if (!npc.activeTaskId) { npc.activeTaskId = task.id; npc.taskProgress = 0; if (state.npcTick % 3 === 0) addEvent(state, `${npc.name} started working in ${task.room}.`, "npc-task", npc.id); }
-    if (state.npcTick % 2 !== 0) return;
+    if (state.npcTick % 8 !== 0) return;
     npc.taskProgress = Math.min(task.steps, Number(npc.taskProgress || 0) + 1);
     if (npc.taskProgress >= task.steps) { npc.completedTaskIds.push(task.id); npc.activeTaskId = null; npc.taskProgress = 0; addEvent(state, `${npc.name} finished “${task.name}”.`, "task", npc.id); }
   });
@@ -158,9 +251,14 @@ function advanceNpcBehavior(state, excludedId = null) {
 }
 function move(state, actorId, action) {
   assertFree(state); const actor = findPlayer(state, actorId); assertLiving(actor); if (actor.inVent) throw new Error("Come out of the vent before walking around the ship.");
-  if (Number.isFinite(Number(action.x)) && Number.isFinite(Number(action.y))) { actor.x = clamp(Number(action.x), 6, 94); actor.y = clamp(Number(action.y), 8, 92); }
-  else if (Number.isFinite(Number(action.dx)) || Number.isFinite(Number(action.dy))) { actor.x = clamp(actor.x + Number(action.dx || 0), 6, 94); actor.y = clamp(actor.y + Number(action.dy || 0), 8, 92); }
-  else if (ROOMS.includes(action.room)) { [actor.x, actor.y] = ROOM_CENTERS[action.room]; }
+  const delta = Math.max(0.03, Math.min(0.2, Number(action.dtMs) / 1000 || 0.08));
+  if (Number.isFinite(Number(action.x)) && Number.isFinite(Number(action.y))) {
+    const targetX = clamp(Number(action.x), 6, 94); const targetY = clamp(Number(action.y), 8, 92);
+    moveWithPhysics(state, actor, targetX - actor.x, targetY - actor.y, delta);
+  } else if (Number.isFinite(Number(action.inputX)) || Number.isFinite(Number(action.inputY)) || Number.isFinite(Number(action.dx)) || Number.isFinite(Number(action.dy))) {
+    moveWithPhysics(state, actor, Number(action.inputX ?? action.dx ?? 0), Number(action.inputY ?? action.dy ?? 0), delta);
+  }
+  else if (ROOMS.includes(action.room)) { [actor.x, actor.y] = ROOM_CENTERS[action.room]; actor.vx = 0; actor.vy = 0; }
   else throw new Error("Click the map or use a movement control.");
   actor.room = roomForPosition(actor.x, actor.y); if (actor.activeTaskId) { actor.activeTaskId = null; actor.taskProgress = 0; }
   return addEvent(state, `${actor.name} moved through the ship.`, "move", actor.id);
