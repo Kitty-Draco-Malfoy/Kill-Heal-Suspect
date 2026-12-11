@@ -2,12 +2,13 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { URL } = require("node:url");
-const { applyAction, cloneStateForViewer, createInitialState, getRules } = require("./gameEngine");
+const { applyAction, cloneState, cloneStateForViewer, createInitialState, getRules } = require("./gameEngine");
 const { makeBroadcast } = require("./broadcaster");
 
 const publicDir = path.resolve(__dirname, "..", "public");
 let gameState = createInitialState();
 let nextBroadcastId = 2;
+const developerViewers = new Set();
 const MIME_TYPES = { ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8" };
 
 function sendJson(response, status, data) {
@@ -18,6 +19,10 @@ function sendJson(response, status, data) {
 function addBroadcast(broadcast) {
   gameState.broadcasts.push({ ...broadcast, id: nextBroadcastId++, at: new Date().toISOString() });
   gameState.broadcasts = gameState.broadcasts.slice(-30);
+}
+
+function stateForViewer(viewerId) {
+  return developerViewers.has(viewerId) ? cloneState(gameState) : cloneStateForViewer(gameState, viewerId);
 }
 
 function readBody(request) {
@@ -54,25 +59,35 @@ const server = http.createServer(async (request, response) => {
     if (request.method === "GET" && requestUrl.pathname === "/api/health") return sendJson(response, 200, { ok: true });
     if (request.method === "GET" && requestUrl.pathname === "/api/rules") return sendJson(response, 200, getRules());
     if (request.method === "GET" && requestUrl.pathname === "/api/game") {
-      return sendJson(response, 200, cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")));
+      const viewerId = requestUrl.searchParams.get("viewerId");
+      return sendJson(response, 200, stateForViewer(viewerId));
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/reset") {
       gameState = createInitialState();
       nextBroadcastId = 2;
-      return sendJson(response, 200, { state: cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")) });
+      developerViewers.clear();
+      return sendJson(response, 200, { state: cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")), developer: false });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/action") {
       const action = await readBody(request);
       const event = applyAction(gameState, action);
       const broadcast = await makeBroadcast({ event, state: gameState, viewerId: action.viewerId || action.actorId });
       addBroadcast(broadcast);
-      return sendJson(response, 200, { state: cloneStateForViewer(gameState, action.viewerId || action.actorId), broadcast });
+      const viewerId = action.viewerId || action.actorId;
+      return sendJson(response, 200, { state: stateForViewer(viewerId), broadcast, developer: developerViewers.has(viewerId) });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/ai/command") {
       const body = await readBody(request);
+      const command = String(body.command || "").trim().toLowerCase();
+      if (command === "secret") {
+        if (body.viewerId) developerViewers.add(body.viewerId);
+        const broadcast = { source: "Developer console", message: "Developer model unlocked. The full 2D player map is now visible." };
+        addBroadcast(broadcast);
+        return sendJson(response, 200, { state: cloneState(gameState), broadcast, developer: true });
+      }
       const broadcast = await makeBroadcast({ command: body.command, state: gameState, viewerId: body.viewerId });
       addBroadcast(broadcast);
-      return sendJson(response, 200, { state: cloneStateForViewer(gameState, body.viewerId), broadcast });
+      return sendJson(response, 200, { state: stateForViewer(body.viewerId), broadcast, developer: developerViewers.has(body.viewerId) });
     }
     if (request.method === "GET") return serveFile(response, requestUrl.pathname);
     return sendJson(response, 405, { error: "Method not allowed." });

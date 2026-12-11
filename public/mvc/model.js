@@ -1,0 +1,28 @@
+export class ShipModel {
+  constructor() {
+    this.state = null;
+    this.rules = null;
+    this.activePlayerId = "nova";
+    this.developerMode = false;
+  }
+
+  setRules(rules) { this.rules = rules; }
+
+  setViewer(playerId) { this.activePlayerId = playerId; }
+
+  applyResponse(response) {
+    this.state = response.state;
+    if (typeof response.developer === "boolean") this.developerMode = response.developer;
+  }
+
+  get activePlayer() {
+    return this.state?.players.find((player) => player.id === this.activePlayerId) || this.state?.players[0] || null;
+  }
+
+  get currentTask() {
+    const player = this.activePlayer;
+    return player?.tasks[player.completedTaskIds.length] || null;
+  }
+
+  isTaskDone(player, task) { return player.completedTaskIds.includes(task.id); }
+}

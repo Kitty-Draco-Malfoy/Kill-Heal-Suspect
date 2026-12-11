@@ -27,12 +27,8 @@
             <div><p class="eyebrow">LOCAL SHIP VIEW</p><h2 id="ship-title">The Starling</h2></div>
             <p id="winnerBanner" class="winner-banner" aria-live="polite"></p>
           </div>
-          <div id="shipBoard" class="ship-board" aria-label="Zoomed map area around the active player">
-            <div id="mapWorld" class="map-world">
-              <img class="ship-map-image" src="/assets/ship-map.jpg" alt="Top-down map of the Starling ship" draggable="false" />
-              <div id="taskMarkers" class="task-markers"></div>
-              <div id="playerTokens" class="player-tokens"></div>
-            </div>
+          <div id="shipBoard" class="ship-board" aria-label="3D spaceship view around the active player">
+            <canvas id="renderCanvas" class="render-canvas" aria-label="Babylon.js 3D spaceship"></canvas>
             <div class="map-topbar">
               <div class="task-meter-wrap"><span id="mapTaskStatus">Tasks 0/2</span><div class="task-meter" role="progressbar" aria-label="Task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="mapTaskFill"></span></div></div>
               <span id="mapPlayerStatus" class="view-chip">Nova • Crewmate</span>
@@ -48,7 +44,7 @@
               <div class="map-action-buttons"><button id="mapTaskButton" class="map-button" type="button">Do task</button><button id="mapEmergencyButton" class="map-button map-button-danger" type="button">Emergency</button></div>
             </div>
           </div>
-          <p class="board-hint"><span class="pulse-dot"></span> Click nearby space, use WASD/arrow keys, or use the directional pad.</p>
+          <p class="board-hint"><span class="pulse-dot"></span> Babylon.js 3D view • the server model controls the ship state.</p>
           <details class="map-guide"><summary>Open room guide</summary><img src="/assets/ship-guide.jpg" alt="Room guide for the Starling ship" /></details>
           <div id="roster" class="roster" aria-label="Crew roster"></div>
         </section>
@@ -76,11 +72,19 @@
             <div class="panel-heading"><div><p class="eyebrow">LIVE FEED</p><h2 id="events-title">What is happening</h2></div></div>
             <div id="eventFeed" class="event-feed" aria-live="polite"></div>
           </section>
+
+          <section id="developerPanel" class="panel developer-panel" aria-labelledby="developer-title" hidden>
+            <div class="panel-heading"><div><p class="eyebrow">DEVELOPER SCREEN</p><h2 id="developer-title">2D model inspector</h2></div><span class="source-pill">SECRET</span></div>
+            <p class="dev-note">Full player positions and roles are visible here for testing. Normal players never receive this model.</p>
+            <canvas id="modelCanvas" class="model-canvas" width="520" height="300" aria-label="2D model map with all player positions"></canvas>
+            <pre id="modelSnapshot" class="model-snapshot"></pre>
+          </section>
         </aside>
       </main>
 
       <section class="rules-strip" aria-labelledby="rules-title"><div><p class="eyebrow">QUICK RULES</p><h2 id="rules-title">Five roles, one ship</h2></div><div id="roleLegend" class="role-legend"></div></section>
     </div>
-    <script src="/app.js" defer></script>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script type="module" src="/app.js"></script>
   </body>
 </html>
