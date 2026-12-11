@@ -9,6 +9,39 @@
   </head>
   <body>
     <div class="app-shell">
+      <section id="startScreen" class="screen-overlay" aria-labelledby="start-title">
+        <div class="screen-card">
+          <p class="eyebrow">WELCOME ABOARD THE STARLING</p>
+          <h1 id="start-title">Learn to Play</h1>
+          <p class="screen-lead">Move through the corridors, finish your tasks, and pay attention to what the crew does.</p>
+          <p class="assignment-line">Your assigned player is <strong id="assignedPlayerName">Nova</strong>.</p>
+          <button id="startButton" class="button button-primary screen-button" type="button">Reveal my role</button>
+        </div>
+      </section>
+
+      <section id="roleRevealScreen" class="screen-overlay" aria-labelledby="role-reveal-title" hidden>
+        <div class="screen-card role-reveal-card">
+          <p class="eyebrow">PRIVATE ASSIGNMENT</p>
+          <h1 id="role-reveal-title"><span id="revealPlayerName">Nova</span>, your role is…</h1>
+          <div id="roleRevealPending" class="role-reveal-pending">The assignment is sealed. Reveal it when you are ready.</div>
+          <div id="roleRevealDetails" class="role-reveal-details" hidden>
+            <div id="revealRoleName" class="reveal-role-name">Crewmate</div>
+            <p id="revealRoleRule" class="screen-lead"></p>
+          </div>
+          <button id="revealRoleButton" class="button button-primary screen-button" type="button">Reveal role</button>
+          <button id="enterGameButton" class="button screen-button" type="button" hidden>Enter the Starling</button>
+        </div>
+      </section>
+
+      <section id="gameOverScreen" class="screen-overlay" aria-labelledby="game-over-title" hidden>
+        <div class="screen-card game-over-card">
+          <p class="eyebrow">ROUND COMPLETE</p>
+          <h1 id="gameOverTitle">The crew wins</h1>
+          <p id="gameOverMessage" class="screen-lead"></p>
+          <button id="playAgainButton" class="button button-primary screen-button" type="button">Play again</button>
+        </div>
+      </section>
+
       <header class="topbar">
         <div class="brand-lockup">
           <p class="eyebrow">ORIGINAL SOCIAL DEDUCTION GAME</p>
@@ -16,7 +49,7 @@
           <p class="subtitle">Move kindly, finish your work, and notice the clues aboard the Starling.</p>
         </div>
         <div class="top-actions">
-          <label class="player-switch">Play as<select id="activePlayerSelect" class="select-input" aria-label="Choose the player viewpoint"></select></label>
+          <span id="assignedPlayerBadge" class="status-pill">Assigned player</span>
           <span id="roundStatus" class="status-pill">Round in progress</span>
           <button id="resetButton" class="button button-quiet" type="button">New round</button>
         </div>

@@ -101,6 +101,18 @@ h2 { font-size: 1.08rem; letter-spacing: -0.02em; }
 .dev-note { margin: 10px 0; color: #ffe5ad; font-size: 0.72rem; line-height: 1.4; }
 .model-canvas { display: block; width: 100%; height: auto; border: 1px solid rgba(255, 209, 102, 0.3); border-radius: 10px; background: #0a1423; }
 .model-snapshot { max-height: 180px; overflow: auto; margin: 10px 0 0; padding: 9px; border-radius: 9px; color: #ffecc4; background: rgba(5, 8, 16, 0.5); font-size: 0.62rem; line-height: 1.35; white-space: pre-wrap; }
+
+.screen-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 22px; background: radial-gradient(circle at 50% 30%, rgba(31, 58, 88, 0.84), rgba(4, 8, 18, 0.96) 72%); backdrop-filter: blur(12px); }
+.screen-card { width: min(100%, 560px); padding: clamp(28px, 6vw, 54px); border: 1px solid rgba(119, 230, 198, 0.35); border-radius: 28px; background: linear-gradient(145deg, rgba(20, 45, 65, 0.96), rgba(12, 18, 39, 0.98)); box-shadow: 0 28px 90px rgba(0, 0, 0, 0.45); text-align: center; }
+.screen-card h1 { margin: 8px 0 14px; font-size: clamp(2rem, 7vw, 3.7rem); letter-spacing: -0.06em; }
+.screen-lead { max-width: 40ch; margin: 0 auto 18px; color: #d6e6f3; line-height: 1.6; }
+.assignment-line { margin: 22px 0; color: #ffe5ad; font-size: 0.95rem; }
+.screen-button { min-width: 190px; margin: 6px; }
+.role-reveal-card { border-color: rgba(255, 209, 102, 0.45); }
+.role-reveal-pending { margin: 28px auto; padding: 22px; border: 1px dashed rgba(255, 209, 102, 0.45); border-radius: 16px; color: #ffe5ad; background: rgba(7, 11, 28, 0.45); }
+.role-reveal-details { margin: 24px auto; padding: 20px; border-radius: 16px; background: rgba(7, 11, 28, 0.52); }
+.reveal-role-name { color: var(--role-color, #77e6c6); font-size: 2rem; font-weight: 900; letter-spacing: -0.04em; }
+.game-over-card { border-color: rgba(255, 95, 109, 0.45); }
 .task-station { display: grid; gap: 7px; padding: 11px; border: 1px solid rgba(93, 224, 192, 0.28); border-radius: 12px; background: linear-gradient(145deg, rgba(26, 67, 78, 0.38), rgba(8, 15, 31, 0.7)); }
 .station-kicker { color: var(--mint); font-size: 0.59rem; font-weight: 900; letter-spacing: 0.14em; }
 .task-station strong { font-size: 0.86rem; }

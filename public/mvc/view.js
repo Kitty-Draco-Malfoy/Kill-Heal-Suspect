@@ -262,7 +262,29 @@ export class ShipView {
     this.elements.modelSnapshot.textContent = JSON.stringify(model.state.players.map((player) => ({ name: player.name, role: player.role, room: player.room, x: player.x, y: player.y, alive: player.alive, ghost: player.ghost })), null, 2);
   }
 
-  render(model) { if (!model.state || !model.rules) return; this.updatePlayers(model); this.renderDeveloperModel(model); this.renderHud(model); this.renderRoster(model); this.renderSelectedPlayer(model); this.renderEvents(model); this.renderBroadcast(model); this.renderMeeting(model); this.renderHeader(model); this.renderLegend(model); }
+  render(model) { if (!model.state || !model.rules) return; this.renderScreens(model); this.updatePlayers(model); this.renderDeveloperModel(model); this.renderHud(model); this.renderRoster(model); this.renderSelectedPlayer(model); this.renderEvents(model); this.renderBroadcast(model); this.renderMeeting(model); this.renderHeader(model); this.renderLegend(model); }
+
+  renderScreens(model) {
+    const player = model.activePlayer;
+    this.elements.startScreen.hidden = model.phase !== "start";
+    this.elements.roleRevealScreen.hidden = model.phase !== "reveal";
+    this.elements.gameOverScreen.hidden = model.phase !== "gameover";
+    if (player) {
+      this.elements.assignedPlayerName.textContent = player.name;
+      this.elements.revealPlayerName.textContent = player.name;
+    }
+    const role = player && model.rules.roles.find((item) => item.id === player.role);
+    this.elements.roleRevealPending.hidden = model.roleRevealed;
+    this.elements.roleRevealDetails.hidden = !model.roleRevealed;
+    this.elements.revealRoleButton.hidden = model.roleRevealed;
+    this.elements.enterGameButton.hidden = !model.roleRevealed;
+    if (role) { this.elements.revealRoleName.textContent = role.label; this.elements.revealRoleName.style.setProperty("--role-color", role.color); this.elements.revealRoleRule.textContent = role.rule; }
+    if (model.state.winner) {
+      const winner = model.state.winner === "innocents" ? "The crew wins" : "The killers win";
+      this.elements.gameOverTitle.textContent = winner;
+      this.elements.gameOverMessage.textContent = model.state.events.find((event) => event.type === "win")?.text || "The round is complete.";
+    }
+  }
 
   renderHud(model) {
     const player = model.activePlayer; const role = model.rules.roles.find((item) => item.id === player.role); const percent = player.tasks.length ? Math.round(player.completedTaskIds.length / player.tasks.length * 100) : 0; const task = model.currentTask;
@@ -273,12 +295,12 @@ export class ShipView {
 
   renderRoster(model) {
     this.elements.roster.innerHTML = "";
-    model.state.players.forEach((player) => { const card = document.createElement("button"); card.type = "button"; card.className = `roster-card${player.id === model.activePlayerId ? " selected" : ""}`; card.style.setProperty("--player-color", player.color); const status = player.id === model.activePlayerId ? (player.inVent ? "In vent network" : player.ghost ? "Ghost" : player.room) : player.ghost ? "Ghost" : player.nearby ? "Nearby" : model.developerMode && player.room ? player.room : "Location hidden"; card.innerHTML = `<span class="roster-top"><span class="color-dot"></span><span class="roster-name">${player.name}</span></span><span class="roster-role">${model.developerMode ? player.role : "Crewmate"}</span><span class="roster-status">${status}</span>`; card.addEventListener("click", () => this.handlers.onSelectPlayer(player.id)); this.elements.roster.append(card); });
+    model.state.players.forEach((player) => { const card = document.createElement("div"); card.className = `roster-card${player.id === model.activePlayerId ? " selected" : ""}`; card.style.setProperty("--player-color", player.color); const status = player.id === model.activePlayerId ? (player.inVent ? "In vent network" : player.ghost ? "Ghost" : player.room) : player.ghost ? "Ghost" : player.nearby ? "Nearby" : model.developerMode && player.room ? player.room : "Location hidden"; const visibleRole = model.developerMode || (player.id === model.activePlayerId && model.roleRevealed); card.innerHTML = `<span class="roster-top"><span class="color-dot"></span><span class="roster-name">${player.name}</span></span><span class="roster-role">${visibleRole ? player.role : "Crewmate"}</span><span class="roster-status">${status}</span>`; this.elements.roster.append(card); });
   }
 
   renderSelectedPlayer(model) {
-    const player = model.activePlayer; const role = model.rules.roles.find((item) => item.id === player.role); const tasks = player.tasks.map((task) => `<span class="task-item${model.isTaskDone(player, task) ? " done" : ""}"><span>${model.isTaskDone(player, task) ? "✓" : "○"} ${task.name}</span><span class="task-room">${task.room}</span></span>`).join("");
-    this.elements.selectedPlayer.innerHTML = `<div class="selected-head"><div class="selected-avatar" style="--player-color:${player.color}">${player.name[0]}</div><div><div class="selected-name">${player.name}</div><div class="selected-meta">${player.inVent ? "Inside vent network" : player.ghost ? "Ghost" : `${player.room} • ${player.alive ? "Alive" : "Out"}`}</div></div></div><span class="role-chip" style="--player-color:${player.color}">${role?.label || "Private role"}</span><p class="role-rule">${role?.rule || "Only this player can see their role."}</p><div class="task-progress"><strong>${player.completedTaskIds.length}/${player.tasks.length} tasks</strong><div class="task-list">${tasks}</div></div>`;
+    const player = model.activePlayer; const role = model.roleRevealed || model.developerMode ? model.rules.roles.find((item) => item.id === player.role) : null; const tasks = player.tasks.map((task) => `<span class="task-item${model.isTaskDone(player, task) ? " done" : ""}"><span>${model.isTaskDone(player, task) ? "✓" : "○"} ${task.name}</span><span class="task-room">${task.room}</span></span>`).join("");
+    this.elements.selectedPlayer.innerHTML = `<div class="selected-head"><div class="selected-avatar" style="--player-color:${player.color}">${player.name[0]}</div><div><div class="selected-name">${player.name}</div><div class="selected-meta">${player.inVent ? "Inside vent network" : player.ghost ? "Ghost" : `${player.room} • ${player.alive ? "Alive" : "Out"}`}</div></div></div><span class="role-chip" style="--player-color:${player.color}">${role?.label || "Role hidden"}</span><p class="role-rule">${role?.rule || "Reveal your assignment before entering the ship."}</p><div class="task-progress"><strong>${player.completedTaskIds.length}/${player.tasks.length} tasks</strong><div class="task-list">${tasks}</div></div>`;
     this.renderActionControls(model, player);
   }
 

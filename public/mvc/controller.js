@@ -2,13 +2,15 @@ import { ShipModel } from "./model.js";
 import { ShipView } from "./view.js";
 
 const elementIds = [
-  "shipBoard", "renderCanvas", "activePlayerSelect", "mapPlayerStatus", "mapTaskStatus", "mapTaskFill", "mapLocation", "mapTaskButton", "mapEmergencyButton", "sabotageAlert", "taskMeter", "roster", "selectedPlayer", "actionControls", "eventFeed", "broadcastMessage", "broadcastSource", "broadcastError", "meetingPanel", "meetingCount", "meetingReason", "meetingControls", "meetingTally", "winnerBanner", "roundStatus", "roleLegend", "developerPanel", "modelCanvas", "modelSnapshot",
+  "shipBoard", "renderCanvas", "assignedPlayerBadge", "mapPlayerStatus", "mapTaskStatus", "mapTaskFill", "mapLocation", "mapTaskButton", "mapEmergencyButton", "sabotageAlert", "taskMeter", "roster", "selectedPlayer", "actionControls", "eventFeed", "broadcastMessage", "broadcastSource", "broadcastError", "meetingPanel", "meetingCount", "meetingReason", "meetingControls", "meetingTally", "winnerBanner", "roundStatus", "roleLegend", "developerPanel", "modelCanvas", "modelSnapshot", "startScreen", "assignedPlayerName", "startButton", "roleRevealScreen", "revealPlayerName", "revealRoleButton", "roleRevealPending", "roleRevealDetails", "revealRoleName", "revealRoleRule", "enterGameButton", "gameOverScreen", "gameOverTitle", "gameOverMessage", "playAgainButton",
 ];
 
 export async function startController() {
   const elements = Object.fromEntries(elementIds.map((id) => [id, document.getElementById(id)]));
   elements.taskMeter = document.querySelector(".task-meter");
   const model = new ShipModel();
+  model.setViewer(window.localStorage.getItem("learnToPlay.assignedPlayer") || "nova");
+  window.localStorage.setItem("learnToPlay.assignedPlayer", model.activePlayerId);
   const controller = new ShipController(model, elements);
   await controller.start();
 }
@@ -28,7 +30,6 @@ class ShipController {
     this.view = new ShipView(elements, {
       activePlayerId: () => this.model.activePlayerId,
       onAction: (action) => this.sendAction(action),
-      onSelectPlayer: (playerId) => this.selectPlayer(playerId),
       onMapMove: (x, y) => this.sendAction({ type: "move", actorId: this.model.activePlayerId, x, y }),
     });
   }
@@ -55,8 +56,11 @@ class ShipController {
   }
 
   bindControls() {
-    this.elements.activePlayerSelect.addEventListener("change", () => this.selectPlayer(this.elements.activePlayerSelect.value));
     document.querySelector("#resetButton").addEventListener("click", () => this.resetGame());
+    this.elements.startButton.addEventListener("click", () => { this.model.beginRoleReveal(); this.render(); });
+    this.elements.revealRoleButton.addEventListener("click", () => { this.model.revealRole(); this.render(); });
+    this.elements.enterGameButton.addEventListener("click", () => { this.model.enterGame(); this.render(); });
+    this.elements.playAgainButton.addEventListener("click", () => this.resetGame());
     this.elements.mapTaskButton.addEventListener("click", () => this.handleTaskButton());
     this.elements.mapEmergencyButton.addEventListener("click", () => this.sendAction({ type: "emergency", actorId: this.model.activePlayerId }));
     document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => this.sendAction({ type: "move", actorId: this.model.activePlayerId, inputX: Number(button.dataset.mapDx) / 5, inputY: Number(button.dataset.mapDy) / 5, dtMs: 140 })));
@@ -108,11 +112,6 @@ class ShipController {
     finally { this.movementRequestsInFlight -= 1; this.startMovementLoop(); }
   }
 
-  async selectPlayer(playerId) {
-    this.model.setViewer(playerId);
-    try { const body = await this.requestJson(`/api/game?viewerId=${encodeURIComponent(playerId)}`); this.model.applyResponse(body); this.render(); } catch (error) { this.view.setError(error.message); }
-  }
-
   async refreshState() {
     if (this.busy || !this.model.state || this.heldKeys.size || this.movementRequestsInFlight) return;
     try { this.model.applyResponse(await this.requestJson(`/api/game?viewerId=${encodeURIComponent(this.model.activePlayerId)}`)); this.render(); } catch (error) { this.view.setError(error.message); }
@@ -144,12 +143,12 @@ class ShipController {
 
   async resetGame() {
     if (this.busy) return; this.setBusy(true);
-    try { const body = await this.requestJson(`/api/game/reset?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" }); this.model.applyResponse(body); this.render(); } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
+    try { const body = await this.requestJson(`/api/game/reset?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" }); this.model.applyResponse(body); this.model.beginReplay(); this.render(); } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 
   render() {
-    this.elements.activePlayerSelect.innerHTML = this.model.state.players.map((player) => `<option value="${player.id}">${player.name}</option>`).join("");
-    this.elements.activePlayerSelect.value = this.model.activePlayerId;
+    const assigned = this.model.activePlayer;
+    this.elements.assignedPlayerBadge.textContent = assigned ? `Assigned player: ${assigned.name}` : "Assigned player";
     this.view.render(this.model);
   }
 

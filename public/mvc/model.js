@@ -4,6 +4,8 @@ export class ShipModel {
     this.rules = null;
     this.activePlayerId = "nova";
     this.developerMode = false;
+    this.phase = "start";
+    this.roleRevealed = false;
   }
 
   setRules(rules) { this.rules = rules; }
@@ -13,7 +15,13 @@ export class ShipModel {
   applyResponse(response) {
     this.state = response.state;
     if (typeof response.developer === "boolean") this.developerMode = response.developer;
+    if (this.state?.winner && this.phase === "playing") this.phase = "gameover";
   }
+
+  beginRoleReveal() { this.phase = "reveal"; }
+  revealRole() { this.roleRevealed = true; }
+  enterGame() { this.phase = "playing"; }
+  beginReplay() { this.phase = "reveal"; this.roleRevealed = false; }
 
   get activePlayer() {
     return this.state?.players.find((player) => player.id === this.activePlayerId) || this.state?.players[0] || null;
