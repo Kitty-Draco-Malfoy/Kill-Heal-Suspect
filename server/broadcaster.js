@@ -1,6 +1,14 @@
 const { clearCachedKey, getKey, hasKeygenConfig } = require("./getKey");
 const { getRules, getTaskSummary } = require("./gameEngine");
-const BROADCAST_TIMEOUT_MS = 1200;
+const BROADCAST_TIMEOUT_MS = 8000;
+const AI_EVENT_TYPES = new Set(["sabotage", "repair", "eliminate", "eject", "revive", "meeting", "vote-result", "win"]);
+const LOCAL_COMMANDS = new Set(["rules", "tasks", "events", "win"]);
+
+function shouldUseAI({ event = null, command = "" } = {}) {
+  const normalizedCommand = String(command || "").trim().toLowerCase();
+  if (normalizedCommand) return !LOCAL_COMMANDS.has(normalizedCommand);
+  return AI_EVENT_TYPES.has(event?.type);
+}
 
 function hideLocationNames(message) {
   const roomPattern = getRules().rooms.map((room) => room.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
@@ -103,7 +111,7 @@ async function askOpenAI(prompt) {
 
 async function makeBroadcast({ event = null, command = "", state, viewerId = null }) {
   const fallback = command ? commandBroadcast(command, state, viewerId) : localBroadcast(event, state);
-  if (!hasKeygenConfig()) return { source: "Ship AI (local)", message: fallback };
+  if (!shouldUseAI({ event, command }) || !hasKeygenConfig()) return { source: "Ship AI (local)", message: fallback };
   try {
     let timer;
     const message = await Promise.race([
@@ -119,4 +127,4 @@ async function makeBroadcast({ event = null, command = "", state, viewerId = nul
   }
 }
 
-module.exports = { makeBroadcast, localBroadcast, commandBroadcast };
+module.exports = { makeBroadcast, localBroadcast, commandBroadcast, shouldUseAI };
