@@ -152,5 +152,17 @@ class ShipController {
     this.view.render(this.model);
   }
 
-  setBusy(value) { this.busy = value; document.querySelectorAll("button").forEach((button) => { if (value) button.disabled = true; }); if (!value && this.model.state) this.render(); }
+  setBusy(value) {
+    this.busy = value;
+    document.querySelectorAll("button").forEach((button) => {
+      if (value) {
+        button.dataset.busyDisabled = button.disabled ? "1" : "0";
+        button.disabled = true;
+      } else if (button.dataset.busyDisabled) {
+        button.disabled = button.dataset.busyDisabled === "1";
+        delete button.dataset.busyDisabled;
+      }
+    });
+    if (!value && this.model.state) this.render();
+  }
 }
