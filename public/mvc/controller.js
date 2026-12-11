@@ -32,7 +32,7 @@ class ShipController {
       await this.view.init();
       const [game, rules] = await Promise.all([this.requestJson(`/api/game?viewerId=${encodeURIComponent(this.model.activePlayerId)}`), this.requestJson("/api/rules")]);
       this.model.setRules(rules);
-      this.model.applyResponse({ state: game, developer: false });
+      this.model.applyResponse(game);
       this.render();
     } catch (error) {
       this.view.setError(error.message);

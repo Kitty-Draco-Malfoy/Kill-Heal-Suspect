@@ -60,7 +60,7 @@ const server = http.createServer(async (request, response) => {
     if (request.method === "GET" && requestUrl.pathname === "/api/rules") return sendJson(response, 200, getRules());
     if (request.method === "GET" && requestUrl.pathname === "/api/game") {
       const viewerId = requestUrl.searchParams.get("viewerId");
-      return sendJson(response, 200, stateForViewer(viewerId));
+      return sendJson(response, 200, { state: stateForViewer(viewerId), developer: developerViewers.has(viewerId) });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/reset") {
       gameState = createInitialState();
