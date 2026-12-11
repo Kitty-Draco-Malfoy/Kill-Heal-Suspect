@@ -24,5 +24,13 @@ export class ShipModel {
     return player?.tasks[player.completedTaskIds.length] || null;
   }
 
+  get taskProgress() {
+    return this.activePlayer?.taskProgress || 0;
+  }
+
+  get taskIsActive() {
+    return Boolean(this.activePlayer?.activeTaskId && this.currentTask?.id === this.activePlayer.activeTaskId);
+  }
+
   isTaskDone(player, task) { return player.completedTaskIds.includes(task.id); }
 }

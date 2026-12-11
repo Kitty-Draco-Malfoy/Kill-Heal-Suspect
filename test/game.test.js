@@ -4,10 +4,11 @@ const { applyAction, cloneStateForViewer, createInitialState, ROLES, taskIsCompl
 
 function finishInnocentTasks(state) {
   state.players.filter((player) => player.role === "innocent").forEach((player) => {
-    applyAction(state, { type: "move", actorId: player.id, room: player.tasks[0].room });
-    applyAction(state, { type: "task", actorId: player.id });
-    applyAction(state, { type: "move", actorId: player.id, room: player.tasks[1].room });
-    applyAction(state, { type: "task", actorId: player.id });
+    player.tasks.forEach((task) => {
+      applyAction(state, { type: "move", actorId: player.id, room: task.room });
+      applyAction(state, { type: "start-task", actorId: player.id });
+      for (let step = 0; step < task.steps; step += 1) applyAction(state, { type: "task-interact", actorId: player.id, interaction: task.kind });
+    });
   });
 }
 
@@ -21,6 +22,17 @@ test("innocents win when every innocent finishes every task", () => {
   finishInnocentTasks(state);
   assert.equal(taskIsComplete(state.players.find((player) => player.id === "nova")), true);
   assert.equal(state.winner, "innocents");
+});
+
+test("tasks require the right room and multiple interactions", () => {
+  const state = createInitialState(); const player = state.players.find((candidate) => candidate.id === "nova"); const task = player.tasks[0];
+  assert.throws(() => applyAction(state, { type: "start-task", actorId: player.id }), /Go to/);
+  applyAction(state, { type: "move", actorId: player.id, room: task.room });
+  applyAction(state, { type: "start-task", actorId: player.id });
+  applyAction(state, { type: "task-interact", actorId: player.id, interaction: task.kind });
+  assert.equal(player.completedTaskIds.includes(task.id), false);
+  for (let step = 1; step < task.steps; step += 1) applyAction(state, { type: "task-interact", actorId: player.id, interaction: task.kind });
+  assert.equal(player.completedTaskIds.includes(task.id), true);
 });
 
 test("the healer can revive exactly one ghost", () => {

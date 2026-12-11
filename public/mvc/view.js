@@ -26,12 +26,13 @@ export class ShipView {
     this.engine = new B.Engine(this.elements.renderCanvas, true, { preserveDrawingBuffer: true, stencil: true });
     this.scene = new B.Scene(this.engine);
     this.scene.clearColor = new B.Color4(0.025, 0.055, 0.1, 1);
-    this.camera = new B.ArcRotateCamera("shipCamera", -Math.PI / 2, 1.05, 28, new B.Vector3(0, 0, 0), this.scene);
-    this.camera.lowerRadiusLimit = 14;
-    this.camera.upperRadiusLimit = 38;
-    this.camera.lowerBetaLimit = 0.65;
-    this.camera.upperBetaLimit = 1.35;
-    this.camera.attachControl(this.elements.renderCanvas, true);
+    this.camera = new B.ArcRotateCamera("shipCamera", -Math.PI / 2, 0.01, 30, new B.Vector3(0, 0, 0), this.scene);
+    this.camera.mode = B.Camera.ORTHOGRAPHIC_CAMERA;
+    this.camera.orthoLeft = -13;
+    this.camera.orthoRight = 13;
+    this.camera.orthoTop = 9;
+    this.camera.orthoBottom = -9;
+    this.camera.inputs.clear();
     const hemi = new B.HemisphericLight("shipAmbient", new B.Vector3(0, 1, 0), this.scene);
     hemi.intensity = 0.78;
     const key = new B.DirectionalLight("shipKey", new B.Vector3(-0.4, -1, -0.2), this.scene);
@@ -83,6 +84,41 @@ export class ShipView {
       corridor.material = corridorMaterial;
       corridor.metadata = { walkable: true };
     }
+    this.addRoomDetails();
+  }
+
+  detailBox(name, x, z, width, depth, color, height = 0.12, y = 0.22) {
+    const B = this.BABYLON;
+    const mesh = B.MeshBuilder.CreateBox(name, { width, height, depth }, this.scene);
+    mesh.position.set(x, y, z); mesh.material = this.material(`${name}-material`, color); mesh.metadata = { decor: true }; return mesh;
+  }
+
+  detailCylinder(name, x, z, diameter, color, height = 0.12, y = 0.24) {
+    const B = this.BABYLON;
+    const mesh = B.MeshBuilder.CreateCylinder(name, { diameter, height, tessellation: 16 }, this.scene);
+    mesh.position.set(x, y, z); mesh.material = this.material(`${name}-material`, color); mesh.metadata = { decor: true }; return mesh;
+  }
+
+  addRoomDetails() {
+    const B = this.BABYLON;
+    // Bridge: navigation consoles, seats, and a radar screen.
+    [-8.9, -8, -7.1].forEach((x, index) => { this.detailBox(`bridge-console-${index}`, x, -5.8, 0.68, 0.38, "#102238", 0.22, 0.36); this.detailBox(`bridge-screen-${index}`, x, -5.58, 0.42, 0.04, "#65d7e8", 0.03, 0.5); });
+    this.detailCylinder("bridge-radar", -8, -4.15, 1.05, "#263b56", 0.18, 0.3); this.detailCylinder("bridge-radar-glow", -8, -4.15, 0.72, "#59d7d0", 0.03, 0.42);
+    // Medbay: two beds and a scanner station.
+    [-6.9, -4.85].forEach((x, index) => { this.detailBox(`medbay-bed-${index}`, 7.1, x, 1.7, 0.72, "#dfe9ed", 0.18, 0.32); this.detailBox(`medbay-pillow-${index}`, 7.1, x - 0.22, 0.72, 0.2, "#86b6c7", 0.08, 0.44); });
+    this.detailCylinder("medbay-scanner", 9.15, -5, 1.1, "#1e3d55", 0.16, 0.3); this.detailCylinder("medbay-scanner-ring", 9.15, -5, 0.78, "#75f2da", 0.04, 0.42);
+    // Cafeteria: round tables, seats, trays, and a serving counter.
+    [[-1.45, -0.85], [1.35, -0.85], [-1.45, 1.05], [1.35, 1.05]].forEach(([x, z], index) => { this.detailCylinder(`cafeteria-table-${index}`, x, z, 1.1, "#3f2f29", 0.16, 0.32); [[-0.62, 0], [0.62, 0], [0, -0.62], [0, 0.62]].forEach(([dx, dz], seatIndex) => this.detailCylinder(`cafeteria-seat-${index}-${seatIndex}`, x + dx, z + dz, 0.22, "#c8a878", 0.14, 0.25)); });
+    this.detailBox("cafeteria-counter", 0, 2.05, 4.2, 0.34, "#c19a64", 0.2, 0.35); this.detailBox("garbage-station", 2.05, 1.1, 0.45, 0.7, "#8b98a0", 0.42, 0.45);
+    // Reactor: a glowing core, warning panels, and pipe markers.
+    this.detailCylinder("reactor-core", -8, 5, 1.55, "#752f5d", 0.3, 0.36); this.detailCylinder("reactor-core-light", -8, 5, 1.05, "#ff557d", 0.06, 0.55);
+    [-9.8, -6.2].forEach((x, index) => { this.detailBox(`reactor-panel-${index}`, x, 4.25, 0.7, 0.25, "#d4a63f", 0.18, 0.33); this.detailBox(`reactor-pipe-${index}`, x, 5.85, 0.22, 1.15, "#8ba6bb", 0.2, 0.35); });
+    // Engine room: fuel tanks, pipes, and a large engine block.
+    this.detailBox("engine-block", 8, 5, 2.25, 1.2, "#263d5e", 0.32, 0.38); this.detailBox("engine-glow", 8, 5, 1.2, 0.18, "#5bdbff", 0.04, 0.58);
+    [7.05, 8, 8.95].forEach((x, index) => { this.detailCylinder(`fuel-tank-${index}`, x, 6.05, 0.55, "#8193a6", 0.28, 0.4); this.detailBox(`fuel-level-${index}`, x, 5.72, 0.12, 0.35, "#f2bf4e", 0.04, 0.57); });
+    // Corridors: crates, doors, and colored wire panels.
+    this.detailBox("corridor-crate-a", -1.35, -2.75, 0.7, 0.7, "#8b6f51", 0.42, 0.38); this.detailBox("corridor-crate-b", 1.25, 3.45, 0.75, 0.58, "#5d7992", 0.35, 0.34);
+    ["#e85d75", "#59d7d0", "#f2bf4e", "#73a7ff"].forEach((color, index) => this.detailBox(`wire-panel-${index}`, -0.8 + index * 0.5, -3.3, 0.26, 0.12, color, 0.05, 0.48));
   }
 
   addRoomWalls(room) {
@@ -105,7 +141,7 @@ export class ShipView {
     const B = this.BABYLON;
     const texture = new B.DynamicTexture(`label-${text}`, { width: 256, height: 64 }, this.scene, true);
     texture.hasAlpha = true;
-    texture.drawText(text.toUpperCase(), null, 42, "bold 26px Arial", "#dff7ff", "transparent", true);
+    texture.drawText(text.toUpperCase(), 128, 42, "bold 26px Arial", "#dff7ff", "transparent", true);
     const material = new B.StandardMaterial(`label-material-${text}`, this.scene);
     material.diffuseTexture = texture;
     material.emissiveColor = new B.Color3(0.22, 0.35, 0.4);
@@ -120,15 +156,15 @@ export class ShipView {
     const B = this.BABYLON;
     const root = new B.TransformNode(`player-${player.id}`, this.scene);
     const color = this.material(`player-${player.id}-color`, player.color);
-    const body = B.MeshBuilder.CreateCylinder(`body-${player.id}`, { height: 1.1, diameter: 0.7, tessellation: 16 }, this.scene);
-    body.parent = root; body.position.y = 0.7; body.material = color;
-    const head = B.MeshBuilder.CreateSphere(`head-${player.id}`, { diameter: 0.72, segments: 12 }, this.scene);
-    head.parent = root; head.position.y = 1.25; head.scaling.y = 0.7; head.material = color;
+    const body = B.MeshBuilder.CreateCylinder(`body-${player.id}`, { height: 0.22, diameter: 0.82, tessellation: 16 }, this.scene);
+    body.parent = root; body.position.y = 0.3; body.material = color;
+    const head = B.MeshBuilder.CreateSphere(`head-${player.id}`, { diameter: 0.7, segments: 12 }, this.scene);
+    head.parent = root; head.position.y = 0.45; head.scaling.y = 0.34; head.material = color;
     const visorMaterial = this.material(`visor-${player.id}`, "#bcebf5", true);
     const visor = B.MeshBuilder.CreateSphere(`visor-${player.id}`, { diameter: 0.4, segments: 12 }, this.scene);
-    visor.parent = root; visor.position.set(0, 1.27, -0.32); visor.scaling.set(1.25, 0.65, 0.35); visor.material = visorMaterial;
-    const pack = B.MeshBuilder.CreateBox(`pack-${player.id}`, { width: 0.24, height: 0.62, depth: 0.42 }, this.scene);
-    pack.parent = root; pack.position.set(0.38, 0.72, 0.12); pack.material = color;
+    visor.parent = root; visor.position.set(0, 0.46, -0.3); visor.scaling.set(1.25, 0.35, 0.35); visor.material = visorMaterial;
+    const pack = B.MeshBuilder.CreateBox(`pack-${player.id}`, { width: 0.22, height: 0.24, depth: 0.34 }, this.scene);
+    pack.parent = root; pack.position.set(0.38, 0.3, 0.12); pack.material = color;
     root.metadata = { playerId: player.id };
     return root;
   }
@@ -171,7 +207,7 @@ export class ShipView {
   renderHud(model) {
     const player = model.activePlayer; const role = model.rules.roles.find((item) => item.id === player.role); const percent = player.tasks.length ? Math.round(player.completedTaskIds.length / player.tasks.length * 100) : 0; const task = model.currentTask;
     this.elements.mapPlayerStatus.textContent = `${player.name} • ${role?.label || "Crewmate"}`; this.elements.mapTaskStatus.textContent = `Tasks ${player.completedTaskIds.length}/${player.tasks.length}`; this.elements.mapTaskFill.style.width = `${percent}%`; this.elements.taskMeter.setAttribute("aria-valuenow", String(percent)); this.elements.mapLocation.textContent = player.inVent ? "Vent network" : player.ghost ? "Ghost view" : player.room;
-    this.elements.mapTaskButton.disabled = !task || player.ghost || !player.alive || Boolean(model.state.meeting); this.elements.mapTaskButton.textContent = task ? (player.room === task.room ? "Do task" : `Go to ${task.room}`) : "Tasks done"; this.elements.mapEmergencyButton.disabled = !player.alive || player.ghost || player.inVent || Boolean(model.state.meeting);
+    this.elements.mapTaskButton.disabled = !task || player.ghost || !player.alive || Boolean(model.state.meeting); this.elements.mapTaskButton.textContent = !task ? "Tasks done" : player.room !== task.room ? `Go to ${task.room}` : model.taskIsActive ? `Interact (${model.taskProgress}/${task.steps})` : "Start task"; this.elements.mapEmergencyButton.disabled = !player.alive || player.ghost || player.inVent || Boolean(model.state.meeting);
     this.elements.sabotageAlert.hidden = !model.state.sabotage; this.elements.sabotageAlert.textContent = model.state.sabotage ? `⚠ ${model.state.sabotage.label} • repair in ${model.state.sabotage.room}` : "";
   }
 
@@ -192,7 +228,12 @@ export class ShipView {
     if (model.state.meeting) { this.elements.actionControls.innerHTML = `<p class="role-rule">A meeting is active. Cast your vote above.</p>`; return; }
     if (player.ghost) { this.elements.actionControls.innerHTML = `<button class="button button-primary" data-action="ghost" type="button">Send spectral ping</button>`; this.bindActionButtons(); return; }
     if (player.inVent) { const choices = model.rules.vents.filter((vent) => vent.id !== player.ventId).map((vent) => `<option value="${vent.id}">${vent.label}</option>`).join(""); this.elements.actionControls.innerHTML = `<div class="vent-status">You are hidden in the vent network.</div><div class="action-row"><label class="control-label">Travel to<select class="select-input" data-vent-select>${choices}</select></label><button class="button" data-action="vent-travel" type="button">Travel</button></div><button class="button button-primary" data-action="vent-exit" type="button">Come out here</button>`; this.bindActionButtons(); return; }
-    const task = model.currentTask; this.elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button button-primary" data-action="task" type="button" ${task ? "" : "disabled"}>${task ? (player.room === task.room ? `Finish ${task.name}` : `Go to ${task.room} for task`) : "All tasks done"}</button>`);
+    const task = model.currentTask;
+    if (task) {
+      if (player.room !== task.room) this.elements.actionControls.insertAdjacentHTML("beforeend", `<div class="task-station task-away"><div class="station-kicker">TASK LOCATION</div><strong>${task.name}</strong><p>Move from ${player.room} to ${task.room}. The station will only respond when you are there.</p></div>`);
+      else if (model.taskIsActive) this.elements.actionControls.insertAdjacentHTML("beforeend", `<div class="task-station"><div class="station-kicker">INTERACTIVE STATION</div><strong>${task.name}</strong><p>${task.interaction}. Work carefully: this task takes ${task.steps} interactions.</p><div class="station-visual station-${task.kind}">${this.taskVisual(task, model.taskProgress)}</div><div class="station-progress"><span style="width:${model.taskProgress / task.steps * 100}%"></span></div><button class="button button-primary" data-action="task-interact" data-interaction="${task.kind}" type="button">Interact with station (${model.taskProgress}/${task.steps})</button></div>`);
+      else this.elements.actionControls.insertAdjacentHTML("beforeend", `<div class="task-station"><div class="station-kicker">TASK STATION</div><strong>${task.name}</strong><p>${task.interaction}. You must stay in ${task.room} while you work.</p><button class="button button-primary" data-action="start-task" type="button">Start task</button></div>`);
+    } else this.elements.actionControls.insertAdjacentHTML("beforeend", `<p class="role-rule">All tasks done.</p>`);
     if (["engineer", "killer"].includes(player.role)) this.elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button" data-action="vent-enter" type="button">Enter nearby vent</button>`);
     if (player.role === "killer") this.elements.actionControls.insertAdjacentHTML("beforeend", `<button class="button sabotage-button" data-action="sabotage" type="button" ${model.state.sabotage ? "disabled" : ""}>${model.state.sabotage ? "Ship problem active" : "Trigger reactor sabotage"}</button>`);
     if (model.state.sabotage && player.role !== "killer") this.elements.actionControls.insertAdjacentHTML("beforeend", player.room === model.state.sabotage.room ? `<button class="button repair-button" data-action="repair" type="button">Repair reactor power</button>` : `<p class="sabotage-note">Ship problem active. Go to ${model.state.sabotage.room} to repair it.</p>`);
@@ -205,7 +246,15 @@ export class ShipView {
   }
 
   targetControl(label, targets, action, text) { const wrapper = document.createElement("div"); wrapper.className = "action-row"; const options = targets.length ? targets.map((target) => `<option value="${target.id}">${target.name}</option>`).join("") : `<option value="">No available target</option>`; wrapper.innerHTML = `<label class="control-label">${label}<select class="select-input" data-target-select ${targets.length ? "" : "disabled"}>${options}</select></label><button class="button" data-action="${action}" type="button" ${targets.length ? "" : "disabled"}>${text}</button>`; return wrapper; }
-  bindActionButtons() { this.elements.actionControls.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", () => { const row = button.closest(".action-row"); this.handlers.onAction({ type: button.dataset.action, actorId: this.handlers.activePlayerId(), targetId: row?.querySelector("[data-target-select]")?.value, bodyId: row?.querySelector("[data-target-select]")?.value, ventId: row?.querySelector("[data-vent-select]")?.value, viewerId: this.handlers.activePlayerId() }); })); this.elements.actionControls.querySelectorAll("[data-move-dx]").forEach((button) => button.addEventListener("click", () => this.handlers.onAction({ type: "move", actorId: this.handlers.activePlayerId(), dx: Number(button.dataset.moveDx), dy: Number(button.dataset.moveDy) }))); }
+  taskVisual(task, progress) {
+    const remaining = task.steps - progress;
+    if (task.kind === "wires") return ["#e85d75", "#59d7d0", "#f2bf4e", "#73a7ff"].map((color, index) => `<span class="wire-node" style="--wire-color:${color};opacity:${index < progress ? 1 : 0.32}"></span>`).join("");
+    if (task.kind === "fuel") return `<span class="fuel-tank"><i style="height:${Math.min(100, progress / task.steps * 100)}%"></i></span><span class="fuel-tank"><i style="height:${Math.min(100, Math.max(0, progress - 2) / Math.max(1, task.steps - 2) * 100)}%"></i></span><span class="fuel-tank"><i style="height:${Math.min(100, Math.max(0, progress - 4) / Math.max(1, task.steps - 4) * 100)}%"></i></span>`;
+    if (task.kind === "memory") return ["▲", "●", "■", "◆"].map((symbol, index) => `<span class="memory-key" style="opacity:${index <= progress % 4 ? 1 : 0.35}">${symbol}</span>`).join("");
+    return `<span class="station-screen">${remaining} ${remaining === 1 ? "step" : "steps"} remaining</span>`;
+  }
+
+  bindActionButtons() { this.elements.actionControls.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", () => { const row = button.closest(".action-row"); this.handlers.onAction({ type: button.dataset.action, actorId: this.handlers.activePlayerId(), targetId: row?.querySelector("[data-target-select]")?.value, bodyId: row?.querySelector("[data-target-select]")?.value, ventId: row?.querySelector("[data-vent-select]")?.value, room: button.dataset.room, interaction: button.dataset.interaction, viewerId: this.handlers.activePlayerId() }); })); this.elements.actionControls.querySelectorAll("[data-move-dx]").forEach((button) => button.addEventListener("click", () => this.handlers.onAction({ type: "move", actorId: this.handlers.activePlayerId(), dx: Number(button.dataset.moveDx), dy: Number(button.dataset.moveDy) }))); }
 
   renderEvents(model) { this.elements.eventFeed.innerHTML = model.state.events.slice(0, 9).map((item) => `<div class="event-item">${item.text}<span class="event-time">${new Date(item.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>`).join(""); }
   renderBroadcast(model) { const latest = model.state.broadcasts[model.state.broadcasts.length - 1]; this.elements.broadcastMessage.textContent = latest?.message || "Ship AI is waiting for an event."; this.elements.broadcastSource.textContent = latest?.source || "Local"; this.elements.broadcastError.textContent = latest?.errorMessage ? `AI note: ${latest.errorMessage}` : ""; }

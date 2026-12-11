@@ -29,28 +29,24 @@ const PLAYER_BLUEPRINTS = [
   ["morgan", "Morgan", "innocent", "Corridors", 63, 70, "#c0ca33"], ["parker", "Parker", "innocent", "Corridors", 67, 36, "#1e88e5"],
 ];
 
-const TASKS = [
-  [["cameras", "Check security monitors", "Bridge"], ["logs", "Log the ship report", "Bridge"]],
-  [["medkits", "Sort the med kits", "Medbay"], ["scanner", "Calibrate the scanner", "Medbay"]],
-  [["engine", "Tune the engine", "Engine Room"], ["power", "Patch a power line", "Engine Room"]],
-  [["reactor", "Inspect the reactor", "Reactor"], ["fuel", "Align the fuel cells", "Reactor"]],
-  [["wires", "Check the wires", "Corridors"], ["radar", "Read the radar", "Bridge"]],
-  [["snacks", "Restock the snacks", "Cafeteria"], ["starmap", "Upload the star map", "Corridors"]],
-  [["badge", "Polish the badge", "Bridge"], ["radar2", "Read the radar", "Bridge"]],
-  [["antenna", "Tune the antenna", "Bridge"], ["logs2", "Stamp the logs", "Bridge"]],
-  [["bandages", "Sort the bandages", "Medbay"], ["samples", "Scan the samples", "Medbay"]],
-  [["oxygen", "Refill the oxygen", "Reactor"], ["lights", "Check the lights", "Corridors"]],
-  [["tables", "Clean the tables", "Cafeteria"], ["count", "Count the snacks", "Cafeteria"]],
-  [["map", "Upload the map", "Corridors"], ["chairs", "Organize the chairs", "Cafeteria"]],
-  [["music", "Fix the music", "Cafeteria"], ["doors", "Check the doors", "Corridors"]],
-  [["coolant", "Start the coolant", "Reactor"], ["gauges", "Match the gauges", "Reactor"]],
-  [["alarm", "Test the alarm", "Reactor"], ["sweep", "Sweep the floor", "Reactor"]],
-  [["pipes", "Patch the pipes", "Engine Room"], ["battery", "Charge the battery", "Engine Room"]],
-  [["bolts", "Count the bolts", "Engine Room"], ["cool", "Cool the engine", "Engine Room"]],
-  [["samples2", "Carry the samples", "Medbay"], ["hallway", "Check the hallway", "Corridors"]],
-  [["cables", "Route the cables", "Corridors"], ["exits", "Mark the exits", "Corridors"]],
-  [["package", "Deliver the package", "Corridors"], ["mission", "Read the mission", "Bridge"]],
-].map((tasks) => tasks.map(([id, name, room]) => ({ id, name, room })));
+const TASK_LIBRARY = [
+  { id: "wires", name: "Connect the wires", room: "Corridors", kind: "wires", steps: 5, interaction: "Connect the next matching wire" },
+  { id: "garbage", name: "Empty the garbage disposal", room: "Cafeteria", kind: "garbage", steps: 5, interaction: "Pull the disposal lever" },
+  { id: "keycard", name: "Swipe the key card", room: "Bridge", kind: "keycard", steps: 4, interaction: "Swipe the card through the reader" },
+  { id: "asteroids", name: "Clear the asteroids", room: "Bridge", kind: "asteroids", steps: 7, interaction: "Target the next asteroid" },
+  { id: "fuel", name: "Fill the fuel levels", room: "Engine Room", kind: "fuel", steps: 6, interaction: "Pump fuel into the next tank" },
+  { id: "reactor-memory", name: "Repeat the reactor memory", room: "Reactor", kind: "memory", steps: 6, interaction: "Press the next reactor symbol" },
+  { id: "download", name: "Download the ship data", room: "Medbay", kind: "download", steps: 8, interaction: "Transfer the next data packet" },
+  { id: "medscan", name: "Calibrate the med scanner", room: "Medbay", kind: "scanner", steps: 5, interaction: "Match the scanner signal" },
+  { id: "engine", name: "Tune the engine", room: "Engine Room", kind: "engine", steps: 6, interaction: "Set the next engine dial" },
+  { id: "oxygen", name: "Balance the oxygen", room: "Reactor", kind: "oxygen", steps: 5, interaction: "Balance the oxygen valve" },
+  { id: "starmap", name: "Upload the star map", room: "Corridors", kind: "download", steps: 7, interaction: "Transfer the next map packet" },
+  { id: "logs", name: "Log the ship report", room: "Bridge", kind: "keycard", steps: 4, interaction: "Stamp the next report page" },
+].map((task) => Object.freeze(task));
+
+const TASKS = PLAYER_BLUEPRINTS.map((_, playerIndex) => [0, 1, 2].map((offset) => ({
+  ...TASK_LIBRARY[(playerIndex + offset * 3) % TASK_LIBRARY.length],
+})));
 
 let nextEventId = 1;
 function makeEvent(text, type, actorId = null, targetId = null) { return { id: nextEventId++, type, text, actorId, targetId, at: new Date().toISOString() }; }
@@ -58,10 +54,10 @@ function makeEvent(text, type, actorId = null, targetId = null) { return { id: n
 function createInitialState() {
   nextEventId = 1;
   const players = PLAYER_BLUEPRINTS.map(([id, name, role, room, x, y, color], index) => ({
-    id, name, role, room, x, y, color, tasks: TASKS[index], completedTaskIds: [], alive: true, ghost: false, inVent: false, ventId: null,
+    id, name, role, room, x, y, color, tasks: TASKS[index], completedTaskIds: [], activeTaskId: null, taskProgress: 0, alive: true, ghost: false, inVent: false, ventId: null,
   }));
   return {
-    round: 1, status: "playing", winner: null, healerUsed: false, sabotage: null, meeting: null, lastMeeting: null, reportedBodyIds: [], players,
+    round: 1, status: "playing", winner: null, healerUsed: false, sabotage: null, meeting: null, lastMeeting: null, reportedBodyIds: [], npcTick: 0, players,
     events: [makeEvent("The Starling is ready. Move through the ship, complete tasks, and watch what people do.", "start")],
     broadcasts: [{ id: 1, source: "Ship AI", message: "Welcome aboard. Check your tasks, explore your area, and trust clues—not guesses.", at: new Date().toISOString() }],
   };
@@ -92,6 +88,7 @@ function addEvent(state, text, type, actorId = null, targetId = null) { const it
 function livingPlayers(state) { return state.players.filter((player) => player.alive && !player.ghost); }
 function taskIsComplete(player) { return player.completedTaskIds.length >= player.tasks.length; }
 function clamp(value, minimum, maximum) { return Math.max(minimum, Math.min(maximum, value)); }
+function currentTask(player) { return player.tasks[player.completedTaskIds.length] || null; }
 function roomForPosition(x, y) {
   if (x < 34 && y < 34) return "Bridge";
   if (x > 66 && y < 34) return "Medbay";
@@ -111,19 +108,62 @@ function evaluateWinner(state) {
   return state.winner;
 }
 
-function completeTask(state, actorId) {
-  assertFree(state); const actor = findPlayer(state, actorId); assertLiving(actor); const task = actor.tasks[actor.completedTaskIds.length];
+function startTask(state, actorId) {
+  assertFree(state); const actor = findPlayer(state, actorId); assertLiving(actor); if (actor.inVent) throw new Error("Come out of the vent before working on a task.");
+  const task = currentTask(actor); if (!task) throw new Error(`${actor.name} has finished every task.`);
+  if (actor.room !== task.room) throw new Error(`Go to ${task.room} to do “${task.name}”.`);
+  if (actor.activeTaskId) throw new Error(`${actor.name} is already working on “${task.name}”.`);
+  actor.activeTaskId = task.id; actor.taskProgress = 0;
+  return addEvent(state, `${actor.name} started “${task.name}”.`, "task-start", actor.id);
+}
+
+function interactTask(state, actorId, action = {}) {
+  assertFree(state); const actor = findPlayer(state, actorId); assertLiving(actor); const task = currentTask(actor);
   if (!task) throw new Error(`${actor.name} has finished every task.`);
   if (actor.room !== task.room) throw new Error(`Go to ${task.room} to do “${task.name}”.`);
-  actor.completedTaskIds.push(task.id); const item = addEvent(state, `${actor.name} finished “${task.name}”.`, "task", actor.id); evaluateWinner(state); return item;
+  if (actor.activeTaskId !== task.id) throw new Error(`Interact with the ${task.name} station to begin.`);
+  if (action.interaction && action.interaction !== task.kind) throw new Error(`Use the ${task.interaction.toLowerCase()}.`);
+  actor.taskProgress = Math.min(task.steps, Number(actor.taskProgress || 0) + 1);
+  if (actor.taskProgress < task.steps) return addEvent(state, `${actor.name} worked on “${task.name}” (${actor.taskProgress}/${task.steps}).`, "task-progress", actor.id);
+  actor.completedTaskIds.push(task.id); actor.activeTaskId = null; actor.taskProgress = 0;
+  const item = addEvent(state, `${actor.name} finished “${task.name}”.`, "task", actor.id); evaluateWinner(state); return item;
+}
+
+function completeTask(state, actorId) {
+  const actor = findPlayer(state, actorId);
+  if (!actor.activeTaskId) startTask(state, actorId);
+  return interactTask(state, actorId, {});
+}
+
+const ROOM_CENTERS = Object.freeze({ Bridge: [20, 20], Medbay: [80, 20], Cafeteria: [50, 50], Reactor: [20, 80], "Engine Room": [80, 80], Corridors: [50, 28] });
+
+function advanceNpcBehavior(state, excludedId = null) {
+  if (state.status !== "playing" || state.meeting) return;
+  state.npcTick = Number(state.npcTick || 0) + 1;
+  state.players.filter((player) => player.id !== excludedId && player.alive && !player.ghost && !player.inVent).forEach((npc) => {
+    const task = currentTask(npc); if (!task) return;
+    const [targetX, targetY] = ROOM_CENTERS[task.room] || ROOM_CENTERS.Corridors;
+    if (npc.room !== task.room) {
+      const dx = targetX - npc.x; const dy = targetY - npc.y; const distance = Math.hypot(dx, dy) || 1; const step = 4;
+      npc.x = clamp(npc.x + dx / distance * Math.min(step, distance), 6, 94); npc.y = clamp(npc.y + dy / distance * Math.min(step, distance), 8, 92); npc.room = roomForPosition(npc.x, npc.y);
+      if (state.npcTick % 3 === 0) addEvent(state, `${npc.name} walked toward ${task.room}.`, "npc-move", npc.id);
+      return;
+    }
+    if (!npc.activeTaskId) { npc.activeTaskId = task.id; npc.taskProgress = 0; if (state.npcTick % 3 === 0) addEvent(state, `${npc.name} started working in ${task.room}.`, "npc-task", npc.id); }
+    if (state.npcTick % 2 !== 0) return;
+    npc.taskProgress = Math.min(task.steps, Number(npc.taskProgress || 0) + 1);
+    if (npc.taskProgress >= task.steps) { npc.completedTaskIds.push(task.id); npc.activeTaskId = null; npc.taskProgress = 0; addEvent(state, `${npc.name} finished “${task.name}”.`, "task", npc.id); }
+  });
+  evaluateWinner(state);
 }
 function move(state, actorId, action) {
   assertFree(state); const actor = findPlayer(state, actorId); assertLiving(actor); if (actor.inVent) throw new Error("Come out of the vent before walking around the ship.");
   if (Number.isFinite(Number(action.x)) && Number.isFinite(Number(action.y))) { actor.x = clamp(Number(action.x), 6, 94); actor.y = clamp(Number(action.y), 8, 92); }
   else if (Number.isFinite(Number(action.dx)) || Number.isFinite(Number(action.dy))) { actor.x = clamp(actor.x + Number(action.dx || 0), 6, 94); actor.y = clamp(actor.y + Number(action.dy || 0), 8, 92); }
-  else if (ROOMS.includes(action.room)) { const centers = { Bridge: [20, 20], Medbay: [80, 20], Cafeteria: [50, 50], Reactor: [20, 80], "Engine Room": [80, 80], Corridors: [50, 28] }; [actor.x, actor.y] = centers[action.room]; }
+  else if (ROOMS.includes(action.room)) { [actor.x, actor.y] = ROOM_CENTERS[action.room]; }
   else throw new Error("Click the map or use a movement control.");
-  actor.room = roomForPosition(actor.x, actor.y); return addEvent(state, `${actor.name} moved through the ship.`, "move", actor.id);
+  actor.room = roomForPosition(actor.x, actor.y); if (actor.activeTaskId) { actor.activeTaskId = null; actor.taskProgress = 0; }
+  return addEvent(state, `${actor.name} moved through the ship.`, "move", actor.id);
 }
 
 function findVent(id) { const vent = VENTS.find((candidate) => candidate.id === id); if (!vent) throw new Error("That vent is not on the ship."); return vent; }
@@ -191,6 +231,8 @@ function applyAction(state, action) {
   switch (action.type) {
     case "move": return move(state, action.actorId, action);
     case "task": return completeTask(state, action.actorId);
+    case "start-task": return startTask(state, action.actorId);
+    case "task-interact": return interactTask(state, action.actorId, action);
     case "eliminate": return eliminate(state, action.actorId, action.targetId);
     case "eject": return eject(state, action.actorId, action.targetId);
     case "revive": return revive(state, action.actorId, action.targetId);
@@ -216,9 +258,10 @@ function getRules() {
     win: ["Innocents win when every innocent finishes every task.", "Killers win when living killers match or outnumber living non-killers."],
     sabotage: "Killers can trigger a reactor power failure. Any living player can repair it from Reactor.",
     roles: Object.entries(ROLES).map(([id, role]) => ({ id, ...role })), rooms: ROOMS, vents: VENTS,
-    controls: "Click nearby map space or use arrow keys/WASD and the directional pad. Report bodies or press emergency to meet.",
+    controls: "Move to the room shown on your task card, start the station, then interact with it several times to finish. Use arrow keys/WASD or the directional pad. Report bodies or press emergency to meet.",
+    tasks: TASK_LIBRARY,
   };
 }
 function getTaskSummary(state) { return state.players.map((player) => ({ name: player.name, role: ROLES[player.role].label, room: player.room, alive: player.alive, ghost: player.ghost, tasks: player.tasks.map((task) => ({ name: task.name, room: task.room, done: player.completedTaskIds.includes(task.id) })) })); }
 
-module.exports = { ROLES, ROOMS, VENTS, LOCAL_VIEW_RADIUS, TASKS, createInitialState, cloneState, cloneStateForViewer, applyAction, evaluateWinner, getRules, getTaskSummary, taskIsComplete };
+module.exports = { ROLES, ROOMS, VENTS, LOCAL_VIEW_RADIUS, TASK_LIBRARY, TASKS, createInitialState, cloneState, cloneStateForViewer, applyAction, advanceNpcBehavior, evaluateWinner, getRules, getTaskSummary, taskIsComplete };

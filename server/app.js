@@ -1,13 +1,16 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { URL } = require("node:url");
-const { applyAction, cloneState, cloneStateForViewer, createInitialState, getRules } = require("./gameEngine");
+const { advanceNpcBehavior, applyAction, cloneState, cloneStateForViewer, createInitialState, getRules } = require("./gameEngine");
 const { makeBroadcast } = require("./broadcaster");
 
 const publicDir = path.resolve(__dirname, "..", "public");
 let gameState = createInitialState();
 let nextBroadcastId = 2;
 const developerViewers = new Set();
+let lastHumanActorId = null;
+const npcTimer = setInterval(() => advanceNpcBehavior(gameState, lastHumanActorId), 3000);
+npcTimer.unref?.();
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -74,11 +77,14 @@ async function handleRequest(request, response) {
       gameState = createInitialState();
       nextBroadcastId = 2;
       developerViewers.clear();
+      lastHumanActorId = null;
       return sendJson(response, 200, { state: cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")), developer: false });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/action") {
       const action = await readBody(request);
       const event = applyAction(gameState, action);
+      lastHumanActorId = action.viewerId || action.actorId || null;
+      advanceNpcBehavior(gameState, lastHumanActorId);
       const broadcast = await makeBroadcast({ event, state: gameState, viewerId: action.viewerId || action.actorId });
       addBroadcast(broadcast);
       const viewerId = action.viewerId || action.actorId;

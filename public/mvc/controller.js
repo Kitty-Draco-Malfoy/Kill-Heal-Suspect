@@ -34,6 +34,7 @@ class ShipController {
       this.model.setRules(rules);
       this.model.applyResponse(game);
       this.render();
+      window.setInterval(() => this.refreshState(), 3000);
     } catch (error) {
       this.view.setError(error.message);
     }
@@ -49,7 +50,7 @@ class ShipController {
   bindControls() {
     this.elements.activePlayerSelect.addEventListener("change", () => this.selectPlayer(this.elements.activePlayerSelect.value));
     document.querySelector("#resetButton").addEventListener("click", () => this.resetGame());
-    this.elements.mapTaskButton.addEventListener("click", () => this.sendAction({ type: "task", actorId: this.model.activePlayerId }));
+    this.elements.mapTaskButton.addEventListener("click", () => this.handleTaskButton());
     this.elements.mapEmergencyButton.addEventListener("click", () => this.sendAction({ type: "emergency", actorId: this.model.activePlayerId }));
     document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => this.sendAction({ type: "move", actorId: this.model.activePlayerId, dx: Number(button.dataset.mapDx), dy: Number(button.dataset.mapDy) })));
     document.querySelectorAll("[data-command]").forEach((button) => button.addEventListener("click", () => this.runCommand(button.dataset.command)));
@@ -66,12 +67,25 @@ class ShipController {
     try { const body = await this.requestJson(`/api/game?viewerId=${encodeURIComponent(playerId)}`); this.model.applyResponse(body); this.render(); } catch (error) { this.view.setError(error.message); }
   }
 
+  async refreshState() {
+    if (this.busy || !this.model.state) return;
+    try { this.model.applyResponse(await this.requestJson(`/api/game?viewerId=${encodeURIComponent(this.model.activePlayerId)}`)); this.render(); } catch (error) { this.view.setError(error.message); }
+  }
+
   async sendAction(action) {
     if (this.busy) return; this.setBusy(true);
     try {
       const body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...action, viewerId: action.viewerId || this.model.activePlayerId }) });
       this.model.applyResponse(body); this.render();
     } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
+  }
+
+  handleTaskButton() {
+    const player = this.model.activePlayer; const task = this.model.currentTask;
+    if (!player || !task) return;
+    if (player.room !== task.room) return this.view.setError(`You are in ${player.room}. Move to ${task.room} before using this task station.`);
+    if (!this.model.taskIsActive) return this.sendAction({ type: "start-task", actorId: player.id });
+    return this.sendAction({ type: "task-interact", actorId: player.id, interaction: task.kind });
   }
 
   async runCommand(command) {
