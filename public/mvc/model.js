@@ -5,6 +5,7 @@ export class ShipModel {
     this.activePlayerId = "nova";
     this.developerMode = false;
     this.lobby = true;
+    this.sessionStarted = false;
     this.phase = "start";
     this.roleRevealed = false;
   }
@@ -14,16 +15,25 @@ export class ShipModel {
   setViewer(playerId) { this.activePlayerId = playerId; }
 
   applyResponse(response) {
-    this.state = response.state;
+    const staleLobbyResponse = response.lobby === true && this.sessionStarted;
+    if (!staleLobbyResponse && response.state) this.state = response.state;
     if (typeof response.developer === "boolean") this.developerMode = response.developer;
-    if (typeof response.lobby === "boolean") this.lobby = response.lobby;
+    if (response.lobby === false) {
+      this.sessionStarted = true;
+      this.lobby = false;
+    } else if (response.lobby === true) {
+      // A cold serverless instance can report its default lobby state after
+      // this viewer has already started the round. Do not put the client back
+      // into the lobby because of that stale/default response.
+      this.lobby = this.sessionStarted ? false : true;
+    }
     if (this.state?.winner && this.phase === "playing") this.phase = "gameover";
   }
 
-  beginRoleReveal() { this.phase = "reveal"; }
+  beginRoleReveal() { this.phase = "reveal"; this.sessionStarted = true; this.lobby = false; }
   revealRole() { this.roleRevealed = true; }
-  enterGame() { this.phase = "playing"; }
-  beginReplay() { this.phase = "start"; this.roleRevealed = false; this.lobby = true; }
+  enterGame() { this.phase = "playing"; this.sessionStarted = true; this.lobby = false; }
+  beginReplay() { this.phase = "start"; this.roleRevealed = false; this.lobby = true; this.sessionStarted = false; }
 
   get activePlayer() {
     return this.state?.players.find((player) => player.id === this.activePlayerId) || this.state?.players[0] || null;

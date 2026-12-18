@@ -1,5 +1,5 @@
-import { ShipModel } from "./model.js?v=20261217-start-screen-fix";
-import { ShipView } from "./view.js?v=20261217-start-screen-fix";
+import { ShipModel } from "./model.js?v=20261217-movement-fix";
+import { ShipView } from "./view.js?v=20261217-movement-fix";
 
 const elementIds = [
   "shipBoard", "renderCanvas", "assignedPlayerBadge", "mapPlayerStatus", "mapTaskStatus", "mapTaskFill", "mapLocation", "mapTaskButton", "mapEmergencyButton", "sabotageAlert", "taskMeter", "roster", "selectedPlayer", "actionControls", "eventFeed", "broadcastMessage", "broadcastSource", "broadcastError", "meetingPanel", "meetingCount", "meetingReason", "meetingControls", "meetingTally", "winnerBanner", "roundStatus", "roleLegend", "developerPanel", "modelCanvas", "modelSnapshot", "startScreen", "assignedPlayerName", "startButton", "roleRevealScreen", "revealPlayerName", "revealRoleButton", "roleRevealPending", "roleRevealDetails", "revealRoleName", "revealRoleRule", "enterGameButton", "gameOverScreen", "gameOverTitle", "gameOverMessage", "playAgainButton",
@@ -52,7 +52,7 @@ class ShipController {
   async requestJson(url, options) {
     const response = await fetch(url, options);
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error || "The ship could not complete that request.");
+    if (!response.ok) { const error = new Error(body.error || "The ship could not complete that request."); error.status = response.status; throw error; }
     return body;
   }
 
@@ -64,12 +64,12 @@ class ShipController {
     this.elements.playAgainButton.addEventListener("click", () => this.resetGame(true));
     this.elements.mapTaskButton.addEventListener("click", () => this.handleTaskButton());
     this.elements.mapEmergencyButton.addEventListener("click", () => this.sendAction({ type: "emergency", actorId: this.model.activePlayerId }));
-    document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => this.sendAction({ type: "move", actorId: this.model.activePlayerId, inputX: Number(button.dataset.mapDx) / 5, inputY: Number(button.dataset.mapDy) / 5, dtMs: 140 })));
+    document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => this.sendMovement({ x: Number(button.dataset.mapDx) / 5, y: -Number(button.dataset.mapDy) / 5 }, performance.now())));
     document.querySelectorAll("[data-command]").forEach((button) => button.addEventListener("click", () => this.runCommand(button.dataset.command)));
     document.querySelector("#commandForm").addEventListener("submit", (event) => { event.preventDefault(); const input = document.querySelector("#commandInput"); this.runCommand(input.value); input.value = ""; });
     const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
     window.addEventListener("keydown", (event) => {
-      if (!this.model.state || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName) || !movementKeys.has(event.key)) return;
+      if (!this.model.state || this.model.phase !== "playing" || this.model.lobby || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName) || !movementKeys.has(event.key)) return;
       event.preventDefault(); this.heldKeys.add(event.key); this.startMovementLoop();
     });
     window.addEventListener("keyup", (event) => { if (movementKeys.has(event.key)) { event.preventDefault(); this.heldKeys.delete(event.key); this.startMovementLoop(); } });
@@ -79,8 +79,8 @@ class ShipController {
   movementVector() {
     const vector = { x: 0, y: 0 };
     for (const key of this.heldKeys) {
-      if (key === "ArrowUp" || key === "w") vector.y -= 1;
-      if (key === "ArrowDown" || key === "s") vector.y += 1;
+      if (key === "ArrowUp" || key === "w") vector.y += 1;
+      if (key === "ArrowDown" || key === "s") vector.y -= 1;
       if (key === "ArrowLeft" || key === "a") vector.x -= 1;
       if (key === "ArrowRight" || key === "d") vector.x += 1;
     }
@@ -93,7 +93,7 @@ class ShipController {
     const frame = (timestamp) => {
       const active = this.heldKeys.size > 0;
       const shouldSend = active || this.lastMovementWasActive;
-      if (shouldSend && !this.busy && this.movementRequestsInFlight < 3 && timestamp - this.lastMovementAt >= 50) this.sendMovement(this.movementVector(), timestamp);
+      if (shouldSend && !this.busy && this.model.phase === "playing" && !this.model.lobby && this.movementRequestsInFlight < 1 && timestamp - this.lastMovementAt >= 50) this.sendMovement(this.movementVector(), timestamp);
       if (this.heldKeys.size || this.lastMovementWasActive || this.movementRequestsInFlight) this.movementFrame = window.requestAnimationFrame(frame);
       else this.movementFrame = 0;
     };
@@ -101,16 +101,24 @@ class ShipController {
   }
 
   async sendMovement(vector, timestamp) {
+    if (this.model.phase !== "playing" || this.model.lobby || this.busy) return;
     const generation = this.responseGeneration;
     const sequence = ++this.movementSequence;
     this.movementRequestsInFlight += 1;
     const dtMs = 55;
     this.lastMovementAt = timestamp;
     try {
-      const body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "move", actorId: this.model.activePlayerId, viewerId: this.model.activePlayerId, inputX: vector.x, inputY: vector.y, dtMs }) });
+      let body;
+      try {
+        body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "move", actorId: this.model.activePlayerId, viewerId: this.model.activePlayerId, inputX: vector.x, inputY: vector.y, dtMs }) });
+      } catch (error) {
+        if (error.status !== 409 || generation !== this.responseGeneration) throw error;
+        await this.recoverFromLobby(generation);
+        body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "move", actorId: this.model.activePlayerId, viewerId: this.model.activePlayerId, inputX: vector.x, inputY: vector.y, dtMs }) });
+      }
       if (generation === this.responseGeneration && sequence >= this.latestMovementResponse) { this.latestMovementResponse = sequence; this.model.applyResponse(body); this.render(); }
       this.lastMovementWasActive = this.heldKeys.size > 0;
-    } catch (error) { this.view.setError(error.message); if (!this.heldKeys.size) this.lastMovementWasActive = false; }
+    } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); if (!this.heldKeys.size) this.lastMovementWasActive = false; }
     finally { this.movementRequestsInFlight -= 1; this.startMovementLoop(); }
   }
 
@@ -124,7 +132,14 @@ class ShipController {
     if (this.busy) return; this.setBusy(true);
     const generation = this.responseGeneration;
     try {
-      const body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...action, viewerId: action.viewerId || this.model.activePlayerId }) });
+      let body;
+      try {
+        body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...action, viewerId: action.viewerId || this.model.activePlayerId }) });
+      } catch (error) {
+        if (error.status !== 409 || generation !== this.responseGeneration) throw error;
+        await this.recoverFromLobby(generation);
+        body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...action, viewerId: action.viewerId || this.model.activePlayerId }) });
+      }
       if (generation === this.responseGeneration) { this.model.applyResponse(body); this.render(); }
     } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
   }
@@ -161,6 +176,15 @@ class ShipController {
         this.view.setError(error.message);
       }
     } finally { this.setBusy(false); }
+  }
+
+  async recoverFromLobby(generation) {
+    const body = await this.requestJson(`/api/game/start?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" });
+    if (generation !== this.responseGeneration) return;
+    this.model.applyResponse(body);
+    this.model.revealRole();
+    this.model.enterGame();
+    this.render();
   }
 
   async resetGame(startImmediately = false) {

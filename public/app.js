@@ -1,3 +1,3 @@
-import { startController } from "./mvc/controller.js?v=20261217-start-screen-fix";
+import { startController } from "./mvc/controller.js?v=20261217-movement-fix";
 
 startController();

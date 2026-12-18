@@ -142,12 +142,12 @@ const PLAYER_MAX_SPEED = 16;
 const PLAYER_ACCELERATION = 52;
 const PLAYER_FRICTION = 18;
 const WALKABLE_AREAS = Object.freeze([
-  { minX: 6, maxX: 34, minY: 6, maxY: 34 }, { minX: 66, maxX: 94, minY: 6, maxY: 34 },
-  { minX: 38, maxX: 62, minY: 38, maxY: 62 }, { minX: 6, maxX: 34, minY: 66, maxY: 94 },
-  { minX: 66, maxX: 94, minY: 66, maxY: 94 },
-  { minX: 16, maxX: 84, minY: 17, maxY: 23 }, { minX: 16, maxX: 84, minY: 47, maxY: 53 },
-  { minX: 16, maxX: 84, minY: 77, maxY: 83 }, { minX: 17, maxX: 23, minY: 17, maxY: 83 },
-  { minX: 47, maxX: 53, minY: 17, maxY: 83 }, { minX: 77, maxX: 83, minY: 17, maxY: 83 },
+  { minX: 6, maxX: 34, minY: 5, maxY: 35 }, { minX: 66, maxX: 94, minY: 5, maxY: 35 },
+  { minX: 35, maxX: 65, minY: 30, maxY: 70 }, { minX: 6, maxX: 34, minY: 65, maxY: 95 },
+  { minX: 66, maxX: 94, minY: 65, maxY: 95 },
+  { minX: 11, maxX: 89, minY: 16, maxY: 31 }, { minX: 11, maxX: 89, minY: 42, maxY: 58 },
+  { minX: 11, maxX: 89, minY: 69, maxY: 84 }, { minX: 14, maxX: 25, minY: 16, maxY: 84 },
+  { minX: 45, maxX: 55, minY: 16, maxY: 84 }, { minX: 75, maxX: 86, minY: 16, maxY: 84 },
 ]);
 const NAVIGATION_NODES = Object.freeze([
   { id: "bridge", room: "Bridge", x: 20, y: 20 }, { id: "top-left", x: 36, y: 20 }, { id: "top-center", x: 50, y: 20 }, { id: "top-right", x: 64, y: 20 }, { id: "medbay", room: "Medbay", x: 80, y: 20 },
