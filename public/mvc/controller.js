@@ -1,5 +1,5 @@
-import { ShipModel } from "./model.js?v=20261217-replay-fix";
-import { ShipView } from "./view.js?v=20261217-replay-fix";
+import { ShipModel } from "./model.js?v=20261217-start-screen-fix";
+import { ShipView } from "./view.js?v=20261217-start-screen-fix";
 
 const elementIds = [
   "shipBoard", "renderCanvas", "assignedPlayerBadge", "mapPlayerStatus", "mapTaskStatus", "mapTaskFill", "mapLocation", "mapTaskButton", "mapEmergencyButton", "sabotageAlert", "taskMeter", "roster", "selectedPlayer", "actionControls", "eventFeed", "broadcastMessage", "broadcastSource", "broadcastError", "meetingPanel", "meetingCount", "meetingReason", "meetingControls", "meetingTally", "winnerBanner", "roundStatus", "roleLegend", "developerPanel", "modelCanvas", "modelSnapshot", "startScreen", "assignedPlayerName", "startButton", "roleRevealScreen", "revealPlayerName", "revealRoleButton", "roleRevealPending", "roleRevealDetails", "revealRoleName", "revealRoleRule", "enterGameButton", "gameOverScreen", "gameOverTitle", "gameOverMessage", "playAgainButton",
@@ -149,10 +149,18 @@ class ShipController {
   async startGame() {
     if (this.busy) return; this.setBusy(true);
     const generation = this.responseGeneration;
+    this.model.beginRoleReveal();
+    this.render();
     try {
       const body = await this.requestJson(`/api/game/start?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" });
       if (generation === this.responseGeneration) { this.model.applyResponse(body); this.model.beginRoleReveal(); this.render(); }
-    } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
+    } catch (error) {
+      if (generation === this.responseGeneration) {
+        this.model.phase = "start";
+        this.render();
+        this.view.setError(error.message);
+      }
+    } finally { this.setBusy(false); }
   }
 
   async resetGame(startImmediately = false) {
