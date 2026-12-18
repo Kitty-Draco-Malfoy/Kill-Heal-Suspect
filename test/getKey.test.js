@@ -58,3 +58,16 @@ test("a valid key is cached until it expires", async () => {
   assert.equal(await getKey(), "server-key");
   assert.equal(calls, 1);
 });
+
+test("a Unix-second expiry is normalized and cached", async () => {
+  useTestConfig();
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ apiKey: "server-key", expiresAt: Math.floor(Date.now() / 1000) + 60 }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  assert.equal(await getKey(), "server-key");
+  assert.equal(await getKey(), "server-key");
+  assert.equal(calls, 1);
+});

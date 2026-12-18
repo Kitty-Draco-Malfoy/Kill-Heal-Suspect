@@ -66,6 +66,15 @@ function clearCachedKey() {
   cachedExpiresAt = 0;
 }
 
+function parseExpiresAt(value) {
+  if (typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()))) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return NaN;
+    return numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
+  }
+  return Date.parse(value || "");
+}
+
 function makeKeygenError(message, fix) {
   console.error(`[getKey] ${fix}`);
   return new KeygenError(message, fix);
@@ -131,7 +140,7 @@ async function requestNewKey() {
     );
   }
 
-  const expiresAt = typeof body?.expiresAt === "number" ? body.expiresAt : Date.parse(body?.expiresAt || "");
+  const expiresAt = parseExpiresAt(body?.expiresAt);
 
   if (typeof body?.apiKey !== "string" || !body.apiKey.trim() || !Number.isFinite(expiresAt)) {
     throw makeKeygenError(

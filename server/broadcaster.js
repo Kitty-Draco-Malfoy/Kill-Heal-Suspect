@@ -87,13 +87,14 @@ async function readOpenAIResponse(response) {
   }
 }
 
-async function askOpenAI(prompt) {
+async function askOpenAI(prompt, signal) {
   let apiKey = await getKey();
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-4o-mini", input: prompt }),
+      signal,
     });
     const body = await readOpenAIResponse(response);
     if ((response.status === 401 || response.status === 403) && attempt === 0) {
@@ -112,12 +113,13 @@ async function askOpenAI(prompt) {
 async function makeBroadcast({ event = null, command = "", state, viewerId = null }) {
   const fallback = command ? commandBroadcast(command, state, viewerId) : localBroadcast(event, state);
   if (!shouldUseAI({ event, command }) || !hasKeygenConfig()) return { source: "Ship AI (local)", message: fallback };
+  const controller = new AbortController();
   try {
     let timer;
     const message = await Promise.race([
-      askOpenAI(buildPrompt({ event, command, state, viewerId })),
+      askOpenAI(buildPrompt({ event, command, state, viewerId }), controller.signal),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("AI broadcaster timed out; using the local broadcaster.")), BROADCAST_TIMEOUT_MS);
+        timer = setTimeout(() => { controller.abort(); reject(new Error("AI broadcaster timed out; using the local broadcaster.")); }, BROADCAST_TIMEOUT_MS);
       }),
     ]).finally(() => clearTimeout(timer));
     return { source: "MindDo AI", message: hideLocationNames(message) };

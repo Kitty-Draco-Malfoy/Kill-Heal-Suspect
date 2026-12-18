@@ -57,7 +57,7 @@ class ShipController {
 
   bindControls() {
     document.querySelector("#resetButton").addEventListener("click", () => this.resetGame());
-    this.elements.startButton.addEventListener("click", () => { this.model.beginRoleReveal(); this.render(); });
+    this.elements.startButton.addEventListener("click", () => this.startGame());
     this.elements.revealRoleButton.addEventListener("click", () => { this.model.revealRole(); this.render(); });
     this.elements.enterGameButton.addEventListener("click", () => { this.model.enterGame(); this.render(); });
     this.elements.playAgainButton.addEventListener("click", () => this.resetGame());
@@ -138,6 +138,14 @@ class ShipController {
     try {
       const body = await this.requestJson("/api/ai/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command, viewerId: this.model.activePlayerId }) });
       this.model.applyResponse(body); this.render();
+    } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
+  }
+
+  async startGame() {
+    if (this.busy) return; this.setBusy(true);
+    try {
+      const body = await this.requestJson(`/api/game/start?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" });
+      this.model.applyResponse(body); this.model.beginRoleReveal(); this.render();
     } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 

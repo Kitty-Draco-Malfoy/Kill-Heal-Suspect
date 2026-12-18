@@ -9,7 +9,8 @@ let gameState = createInitialState();
 let nextBroadcastId = 2;
 const developerViewers = new Set();
 const humanViewers = new Set(["nova"]);
-const npcTimer = setInterval(() => advanceNpcBehavior(gameState, humanViewers, 0.25), 250);
+let gameStarted = false;
+const npcTimer = setInterval(() => { if (gameStarted) advanceNpcBehavior(gameState, humanViewers, 0.25); }, 250);
 npcTimer.unref?.();
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
@@ -72,16 +73,23 @@ async function handleRequest(request, response) {
     if (request.method === "GET" && requestUrl.pathname === "/api/game") {
       const viewerId = requestUrl.searchParams.get("viewerId");
       if (viewerId) humanViewers.add(viewerId);
-      return sendJson(response, 200, { state: stateForViewer(viewerId), developer: developerViewers.has(viewerId) });
+      return sendJson(response, 200, { state: stateForViewer(viewerId), developer: developerViewers.has(viewerId), lobby: !gameStarted });
+    }
+    if (request.method === "POST" && requestUrl.pathname === "/api/game/start") {
+      const viewerId = requestUrl.searchParams.get("viewerId") || "nova";
+      humanViewers.add(viewerId); gameStarted = true;
+      return sendJson(response, 200, { state: stateForViewer(viewerId), developer: developerViewers.has(viewerId), lobby: false });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/reset") {
       gameState = createInitialState();
       nextBroadcastId = 2;
       developerViewers.clear();
       humanViewers.clear(); humanViewers.add(requestUrl.searchParams.get("viewerId") || "nova");
-      return sendJson(response, 200, { state: cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")), developer: false });
+      gameStarted = false;
+      return sendJson(response, 200, { state: cloneStateForViewer(gameState, requestUrl.searchParams.get("viewerId")), developer: false, lobby: true });
     }
     if (request.method === "POST" && requestUrl.pathname === "/api/game/action") {
+      if (!gameStarted) return sendJson(response, 409, { error: "The ship is still in the lobby. Start the game first." });
       const action = await readBody(request);
       const event = applyAction(gameState, action);
       const viewerId = action.viewerId || action.actorId || null;
