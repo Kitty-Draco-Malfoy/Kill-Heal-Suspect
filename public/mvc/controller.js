@@ -61,7 +61,7 @@ class ShipController {
     this.elements.startButton.addEventListener("click", () => this.startGame());
     this.elements.revealRoleButton.addEventListener("click", () => { this.model.revealRole(); this.render(); });
     this.elements.enterGameButton.addEventListener("click", () => { this.model.enterGame(); this.render(); });
-    this.elements.playAgainButton.addEventListener("click", () => this.resetGame());
+    this.elements.playAgainButton.addEventListener("click", () => this.resetGame(true));
     this.elements.mapTaskButton.addEventListener("click", () => this.handleTaskButton());
     this.elements.mapEmergencyButton.addEventListener("click", () => this.sendAction({ type: "emergency", actorId: this.model.activePlayerId }));
     document.querySelectorAll("[data-map-dx]").forEach((button) => button.addEventListener("click", () => this.sendAction({ type: "move", actorId: this.model.activePlayerId, inputX: Number(button.dataset.mapDx) / 5, inputY: Number(button.dataset.mapDy) / 5, dtMs: 140 })));
@@ -155,12 +155,20 @@ class ShipController {
     } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 
-  async resetGame() {
+  async resetGame(startImmediately = false) {
     if (this.busy) return; this.setBusy(true);
     const generation = ++this.responseGeneration;
     this.heldKeys.clear(); this.lastMovementWasActive = false; this.movementSequence += 1;
     this.model.beginReplay(); this.render();
-    try { const body = await this.requestJson(`/api/game/reset?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" }); if (generation === this.responseGeneration) { this.model.applyResponse(body); this.model.beginReplay(); this.render(); } } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
+    try {
+      const body = await this.requestJson(`/api/game/reset?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" });
+      if (generation !== this.responseGeneration) return;
+      this.model.applyResponse(body);
+      if (startImmediately) {
+        const started = await this.requestJson(`/api/game/start?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" });
+        if (generation === this.responseGeneration) { this.model.applyResponse(started); this.model.revealRole(); this.model.enterGame(); this.render(); }
+      } else { this.model.beginReplay(); this.render(); }
+    } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 
   render() {
