@@ -27,6 +27,7 @@ class ShipController {
     this.latestMovementResponse = 0;
     this.lastMovementAt = 0;
     this.lastMovementWasActive = false;
+    this.responseGeneration = 0;
     this.view = new ShipView(elements, {
       activePlayerId: () => this.model.activePlayerId,
       onAction: (action) => this.sendAction(action),
@@ -100,13 +101,14 @@ class ShipController {
   }
 
   async sendMovement(vector, timestamp) {
+    const generation = this.responseGeneration;
     const sequence = ++this.movementSequence;
     this.movementRequestsInFlight += 1;
     const dtMs = 55;
     this.lastMovementAt = timestamp;
     try {
       const body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "move", actorId: this.model.activePlayerId, viewerId: this.model.activePlayerId, inputX: vector.x, inputY: vector.y, dtMs }) });
-      if (sequence >= this.latestMovementResponse) { this.latestMovementResponse = sequence; this.model.applyResponse(body); this.render(); }
+      if (generation === this.responseGeneration && sequence >= this.latestMovementResponse) { this.latestMovementResponse = sequence; this.model.applyResponse(body); this.render(); }
       this.lastMovementWasActive = this.heldKeys.size > 0;
     } catch (error) { this.view.setError(error.message); if (!this.heldKeys.size) this.lastMovementWasActive = false; }
     finally { this.movementRequestsInFlight -= 1; this.startMovementLoop(); }
@@ -114,15 +116,17 @@ class ShipController {
 
   async refreshState() {
     if (this.busy || !this.model.state || this.heldKeys.size || this.movementRequestsInFlight) return;
-    try { this.model.applyResponse(await this.requestJson(`/api/game?viewerId=${encodeURIComponent(this.model.activePlayerId)}`)); this.render(); } catch (error) { this.view.setError(error.message); }
+    const generation = this.responseGeneration;
+    try { const body = await this.requestJson(`/api/game?viewerId=${encodeURIComponent(this.model.activePlayerId)}`); if (generation === this.responseGeneration) { this.model.applyResponse(body); this.render(); } } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); }
   }
 
   async sendAction(action) {
     if (this.busy) return; this.setBusy(true);
+    const generation = this.responseGeneration;
     try {
       const body = await this.requestJson("/api/game/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...action, viewerId: action.viewerId || this.model.activePlayerId }) });
-      this.model.applyResponse(body); this.render();
-    } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
+      if (generation === this.responseGeneration) { this.model.applyResponse(body); this.render(); }
+    } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 
   handleTaskButton() {
@@ -135,23 +139,28 @@ class ShipController {
 
   async runCommand(command) {
     if (this.busy) return; this.setBusy(true);
+    const generation = this.responseGeneration;
     try {
       const body = await this.requestJson("/api/ai/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command, viewerId: this.model.activePlayerId }) });
-      this.model.applyResponse(body); this.render();
-    } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
+      if (generation === this.responseGeneration) { this.model.applyResponse(body); this.render(); }
+    } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 
   async startGame() {
     if (this.busy) return; this.setBusy(true);
+    const generation = this.responseGeneration;
     try {
       const body = await this.requestJson(`/api/game/start?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" });
-      this.model.applyResponse(body); this.model.beginRoleReveal(); this.render();
-    } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
+      if (generation === this.responseGeneration) { this.model.applyResponse(body); this.model.beginRoleReveal(); this.render(); }
+    } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 
   async resetGame() {
     if (this.busy) return; this.setBusy(true);
-    try { const body = await this.requestJson(`/api/game/reset?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" }); this.model.applyResponse(body); this.model.beginReplay(); this.render(); } catch (error) { this.view.setError(error.message); } finally { this.setBusy(false); }
+    const generation = ++this.responseGeneration;
+    this.heldKeys.clear(); this.lastMovementWasActive = false; this.movementSequence += 1;
+    this.model.beginReplay(); this.render();
+    try { const body = await this.requestJson(`/api/game/reset?viewerId=${encodeURIComponent(this.model.activePlayerId)}`, { method: "POST" }); if (generation === this.responseGeneration) { this.model.applyResponse(body); this.model.beginReplay(); this.render(); } } catch (error) { if (generation === this.responseGeneration) this.view.setError(error.message); } finally { this.setBusy(false); }
   }
 
   render() {
