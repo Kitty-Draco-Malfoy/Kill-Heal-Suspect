@@ -1,5 +1,5 @@
-import { ShipModel } from "./model.js";
-import { ShipView } from "./view.js";
+import { ShipModel } from "./model.js?v=20261217-replay-fix";
+import { ShipView } from "./view.js?v=20261217-replay-fix";
 
 const elementIds = [
   "shipBoard", "renderCanvas", "assignedPlayerBadge", "mapPlayerStatus", "mapTaskStatus", "mapTaskFill", "mapLocation", "mapTaskButton", "mapEmergencyButton", "sabotageAlert", "taskMeter", "roster", "selectedPlayer", "actionControls", "eventFeed", "broadcastMessage", "broadcastSource", "broadcastError", "meetingPanel", "meetingCount", "meetingReason", "meetingControls", "meetingTally", "winnerBanner", "roundStatus", "roleLegend", "developerPanel", "modelCanvas", "modelSnapshot", "startScreen", "assignedPlayerName", "startButton", "roleRevealScreen", "revealPlayerName", "revealRoleButton", "roleRevealPending", "roleRevealDetails", "revealRoleName", "revealRoleRule", "enterGameButton", "gameOverScreen", "gameOverTitle", "gameOverMessage", "playAgainButton",
